@@ -1,0 +1,86 @@
+From bf018d03a8a3bdcb0e9061bf9ffb5b2113359171 Mon Sep 17 00:00:00 2001
+From: openawdl <openawdl@invalid>
+Date: Wed, 9 Dec 2026 03:51:18 +0000
+Subject: [PATCH] DEBUG ONLY: log management action frame RX through qcacld
+
+Rate-limited pr_info at three points of the RX path - mgmt_txrx entry
+(every action frame: category, OUI, last octet of TA/BSSID/RA), the P2P
+component callback (peer known, current remain-on-channel vdev), and the
+hand-off to cfg80211_rx_mgmt() - to find where AWDL frames are lost.
+Not for normal use.
+---
+ .../dispatcher/src/wlan_mgmt_txrx_tgt_api.c      | 16 ++++++++++++++++
+ .../p2p/dispatcher/src/wlan_p2p_tgt_api.c        |  9 +++++++++
+ .../qcacld-3.0/os_if/p2p/src/wlan_cfg80211_p2p.c |  9 +++++++++
+ 3 files changed, 34 insertions(+)
+
+diff --git a/drivers/staging/qca-wifi-host-cmn/umac/cmn_services/mgmt_txrx/dispatcher/src/wlan_mgmt_txrx_tgt_api.c b/drivers/staging/qca-wifi-host-cmn/umac/cmn_services/mgmt_txrx/dispatcher/src/wlan_mgmt_txrx_tgt_api.c
+index 3aadfd8cc..3cf5a016f 100644
+--- a/drivers/staging/qca-wifi-host-cmn/umac/cmn_services/mgmt_txrx/dispatcher/src/wlan_mgmt_txrx_tgt_api.c
++++ b/drivers/staging/qca-wifi-host-cmn/umac/cmn_services/mgmt_txrx/dispatcher/src/wlan_mgmt_txrx_tgt_api.c
+@@ -965,6 +965,22 @@ QDF_STATUS tgt_mgmt_txrx_rx_frame_handler(
+ 		return QDF_STATUS_E_FAILURE;
+ 	}
+ 
++	if (mgmt_subtype == MGMT_SUBTYPE_ACTION) {
++		static atomic_t openawdl_n = ATOMIC_INIT(0);
++		uint8_t *body = data + sizeof(struct ieee80211_frame);
++		bool long_enough = buflen > sizeof(struct ieee80211_frame) + 4;
++
++		pr_info_ratelimited("openawdl: mgmt_rx#%d action cat=%d oui=%02x%02x%02x ta=..:%02x bssid=..:%02x ra=..:%02x len=%u freq=%u\n",
++				    atomic_inc_return(&openawdl_n),
++				    long_enough ? body[0] : -1,
++				    long_enough ? body[1] : 0,
++				    long_enough ? body[2] : 0,
++				    long_enough ? body[3] : 0,
++				    wh->i_addr2[5], wh->i_addr3[5],
++				    wh->i_addr1[5], buflen,
++				    mgmt_rx_params->chan_freq);
++	}
++
+ 	is_from_addr_valid = mgmt_rx_is_bssid_valid((struct qdf_mac_addr *)
+ 							      wh->i_addr2);
+ 	is_bssid_valid = mgmt_rx_is_bssid_valid((struct qdf_mac_addr *)
+diff --git a/drivers/staging/qcacld-3.0/components/p2p/dispatcher/src/wlan_p2p_tgt_api.c b/drivers/staging/qcacld-3.0/components/p2p/dispatcher/src/wlan_p2p_tgt_api.c
+index be89801a2..6436da297 100644
+--- a/drivers/staging/qcacld-3.0/components/p2p/dispatcher/src/wlan_p2p_tgt_api.c
++++ b/drivers/staging/qcacld-3.0/components/p2p/dispatcher/src/wlan_p2p_tgt_api.c
+@@ -314,6 +314,15 @@ QDF_STATUS tgt_p2p_mgmt_frame_rx_cb(struct wlan_objmgr_psoc *psoc,
+ 		return QDF_STATUS_E_FAILURE;
+ 	}
+ 
++	{
++		static atomic_t openawdl_n = ATOMIC_INIT(0);
++
++		pr_info_ratelimited("openawdl: p2p_rx#%d frm_type=%d peer=%d roc_vdev=%u freq=%u\n",
++				    atomic_inc_return(&openawdl_n), frm_type,
++				    peer ? 1 : 0, p2p_soc_obj->cur_roc_vdev_id,
++				    mgmt_rx_params->chan_freq);
++	}
++
+ 	if (!peer) {
+ 		if (p2p_soc_obj->cur_roc_vdev_id == P2P_INVALID_VDEV_ID) {
+ 			p2p_err("vdev id of current roc invalid");
+diff --git a/drivers/staging/qcacld-3.0/os_if/p2p/src/wlan_cfg80211_p2p.c b/drivers/staging/qcacld-3.0/os_if/p2p/src/wlan_cfg80211_p2p.c
+index ddeba7bf0..d95b749f2 100644
+--- a/drivers/staging/qcacld-3.0/os_if/p2p/src/wlan_cfg80211_p2p.c
++++ b/drivers/staging/qcacld-3.0/os_if/p2p/src/wlan_cfg80211_p2p.c
+@@ -81,6 +81,15 @@ static void wlan_p2p_rx_callback(void *user_data,
+ 
+ 	osif_debug("Indicate frame over nl80211, idx:%d",
+ 		   wdev->netdev->ifindex);
++	{
++		static atomic_t openawdl_n = ATOMIC_INIT(0);
++
++		pr_info_ratelimited("openawdl: to_cfg80211#%d vdev=%u ifindex=%d iftype=%d freq=%u len=%u\n",
++				    atomic_inc_return(&openawdl_n),
++				    rx_frame->vdev_id, wdev->netdev->ifindex,
++				    wdev->iftype, rx_frame->rx_freq,
++				    rx_frame->frame_len);
++	}
+ 
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 18, 0))
+ 	cfg80211_rx_mgmt(wdev, rx_frame->rx_freq, rx_frame->rx_rssi * 100,
+-- 
+2.47.3
+

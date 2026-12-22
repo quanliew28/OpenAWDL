@@ -1,0 +1,10 @@
+/target
+# Device-derived artefacts never enter Git: proprietary binaries, firmware,
+# raw captures and unsanitised logs.
+*.ko
+*.so
+*.apk
+*.pcap
+*.pcapng
+/captures/
+/reports/private/

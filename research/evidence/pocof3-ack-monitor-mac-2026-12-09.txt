@@ -1,0 +1,69 @@
+# 2026-12-09, Poco F3 (SERIAL) booted once (fastboot boot) with patch 0002 at
+# kernel commit 5633a38 (awdl_node_mac_is_monitor knob, default then 0). Mac AirDrop
+# window open, ~1 m, channel 149 (5745 MHz), country MY, start variant 2 (helper not
+# started), awdl_vdev_mac_xor=1. MACs cut to the last octet: ..:f0 = Mac awdl0,
+# ..:34 = Poco monitor vdev (provisioned, globally administered),
+# ..:35 = alias (0x02 set in byte 0, bit 0 of byte 5 flipped), ..:e0 = another Apple
+# device. "Mac" lines come from `log stream` (process kernel, "awdl") summed per peer:
+# txQ/txFail are the Mac's TX to the node; txOk is the largest txOk[] sum seen.
+# Retry/repeated seq are counted by the Poco's own monitor (indirect ACK evidence).
+# No third radio captured anything: hardware ACK is supported by peer counters only.
+# All sessions: tools/lab/monitor.sh SERIAL 5745 SECONDS node-tx-data, in this order.
+
+## A: node = alias ..:35 (awdl_node_mac_is_monitor=0), 60 s
+unicast to us: 252 frames, 236 with Retry, 228 repeated seq
+ICMPv6 echo: sent 28, replies 17, matched 6, duplicates 11, loss 22 (78.6%); RTT n=6 min 16.0 median 21.4 max 524.5 ms
+tx: queued 1475 (data 28); kernel: completed ok 1474 no_ack 1; outstanding 0
+Mac -> ..:35: txOk 0; txQ 19 txFail 19 [100%] (txFailOther 19, txNoAck 0)
+
+## B (first run): node = monitor MAC ..:34, 60 s
+awdl-lab printed no report and monitor.sh got exit 255 (not reproduced; monitor.sh
+now captures stderr and the exit status). Kernel: completed ok 1467 no_ack 0, outstanding 0.
+Mac -> ..:34: txOk 19 of txQ 19, no txFail line.
+
+## B2: node = monitor MAC ..:34, 60 s
+unicast to us: 39 frames, 7 with Retry, 0 repeated seq
+ICMPv6 echo: sent 19, matched 18, duplicates 0, loss 1 (5.3%); RTT n=18 min 18.8 median 48.2 max 532.9 ms
+kernel: completed ok 1467 no_ack 0; outstanding 0
+Mac -> ..:34: txOk 37; txQ 38 txFail 1 [2%] (txFailOther 1)
+
+## B5: node = monitor MAC ..:34, 300 s
+unicast to us: 120 frames, 11 with Retry, 0 repeated seq
+ICMPv6 echo: sent 99, matched 99, duplicates 0, loss 0 (0.0%); RTT n=99 min 10.2 median 35.2 max 485.5 ms
+kernel: sent mgmt 7240 data 99; completed ok 7339 no_ack 0; outstanding 0
+Mac -> ..:34: txOk 136; txQ 137 txFail 1 (txFailOther 1)
+awdl-lab on the phone: CPU max 3.5%, RSS 3.8 MB (top, every ~10 s)
+
+## A2 (interleaved control): node = alias ..:35, 60 s
+unicast to us: 34 frames, 31 with Retry, 30 repeated seq
+ICMPv6 echo: sent 19, replies 34, matched 4, duplicates 30, loss 15 (78.9%)
+Mac -> ..:35: txOk 0; txQ 19 txFail 19 [100%]
+
+## B30: node = monitor MAC ..:34, 1800 s
+peer ..:f0 up at +0.3 s, no peer-down for it during the session
+unicast to us: 805 frames, 69 with Retry, 0 repeated seq
+ICMPv6 echo: sent 623, matched 609, duplicates 0, loss 14 (2.2%), evicted 9; RTT n=609 min 7.3 median 33.6 max 564.6 ms
+sync |master error| radio-txdelay: n=9353 median 0 p95 1024 p99 1024 max 21504 us; clock map 41442 mapped, 0 quarantined, 0 restarts
+timer lateness: median 599 p95 1050 p99 1089 max 145254 us
+kernel: sent mgmt 43446 data 623; completed ok 44058 no_ack 9 discard 2; stale 0; outstanding 0
+Mac -> ..:34: txOk 595; txQ 599 txFail 4 (txFailOther 4)
+awdl-lab: CPU median 0%, max 7.4%; RSS 2.5 MB flat through the session
+dmesg: no new WARNING/BUG/CFI; one boot-time WARNING (mm/memcontrol.c:1190, oom_reaper, 34 s after boot, before Wi-Fi mode changed)
+
+## L1: reviewed patch (kernel 566f8e4), monitor MAC changed from userspace, 60 s: aborted
+monitor.sh did ip link up/down, set a locally administered MAC, up. The down left
+no interface open and armed the psoc idle timer; 0.18 s after the reopen
+"cnss: Doing idle shutdown" ran with WARNING kernel/irq/chip.c:243 __irq_startup
+(ce_tasklet -> hif_irq_enable -> pld_srng_enable_irq), then "Doing idle restart";
+the next set-channel (SET_WIPHY) returned EBUSY. No session ran; monitor.sh stopped
+and restored con_mode 0 and Wi-Fi. Replaced by creating the monitor adapter with a
+locally administered MAC in the kernel (pending review and a hardware run).
+
+## L2: patch 0002 at kernel 67aa18c (monitor adapter created with a locally administered
+## MAC, awdl_monitor_local_mac=1), 60 s. Here ..:35 is the monitor vdev's local MAC.
+monitor MAC: locally administered (..:35); node address: the monitor MAC
+unicast to us: 22 frames, 4 with Retry, 0 repeated seq
+ICMPv6 echo: sent 19, matched 16, duplicates 0, loss 3 (15.8%); RTT n=16 min 16.0 median 40.8 max 520.0 ms
+kernel: sent mgmt 1447 data 19; completed ok 1463 no_ack 3; outstanding 0
+Mac -> ..:35: txOk 16, RxPkts 16, no txFail line
+dmesg: WARNING mm/memcontrol.c:1190 (HeapTaskDaemon, madvise -> release_pages), no WLAN frames on the stack

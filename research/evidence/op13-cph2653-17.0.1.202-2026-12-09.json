@@ -1,0 +1,875 @@
+{
+  "schema": 1,
+  "tool": "awdl-probe 0.1.0",
+  "transport": "local",
+  "observations": [
+    {
+      "section": "device",
+      "key": "prop:ro.product.manufacturer",
+      "outcome": "value",
+      "detail": "OnePlus",
+      "source": "getprop ro.product.manufacturer"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.product.model",
+      "outcome": "value",
+      "detail": "CPH2653",
+      "source": "getprop ro.product.model"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.product.device",
+      "outcome": "value",
+      "detail": "OP5D55L1",
+      "source": "getprop ro.product.device"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.soc.manufacturer",
+      "outcome": "value",
+      "detail": "QTI",
+      "source": "getprop ro.soc.manufacturer"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.soc.model",
+      "outcome": "value",
+      "detail": "SM8750",
+      "source": "getprop ro.soc.model"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.board.platform",
+      "outcome": "value",
+      "detail": "sun",
+      "source": "getprop ro.board.platform"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.product.cpu.abi",
+      "outcome": "value",
+      "detail": "arm64-v8a",
+      "source": "getprop ro.product.cpu.abi"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.version.release",
+      "outcome": "value",
+      "detail": "17",
+      "source": "getprop ro.build.version.release"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.version.sdk",
+      "outcome": "value",
+      "detail": "37",
+      "source": "getprop ro.build.version.sdk"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.display.id",
+      "outcome": "value",
+      "detail": "CPH2653_17.0.1.202(EX01)",
+      "source": "getprop ro.build.display.id"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.version.oplusrom.display",
+      "outcome": "value",
+      "detail": "17.0.1",
+      "source": "getprop ro.build.version.oplusrom.display"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.version.security_patch",
+      "outcome": "value",
+      "detail": "2026-11-01",
+      "source": "getprop ro.build.version.security_patch"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.fingerprint",
+      "outcome": "value",
+      "detail": "OnePlus/CPH2653/OP5D55L1:17/CP2A.260605.016/V.R4T3.3c2f68a-1536804-1545cf6:user/release-keys",
+      "source": "getprop ro.build.fingerprint"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.vendor.build.fingerprint",
+      "outcome": "value",
+      "detail": "OnePlus/CPH2653/OP5D55L1:17/CP2A.260605.016/V.R4T3.3c2f68a-1536804-1545cf6:user/release-keys",
+      "source": "getprop ro.vendor.build.fingerprint"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.type",
+      "outcome": "value",
+      "detail": "user",
+      "source": "getprop ro.build.type"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.debuggable",
+      "outcome": "value",
+      "detail": "0",
+      "source": "getprop ro.debuggable"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.boot.verifiedbootstate",
+      "outcome": "value",
+      "detail": "green",
+      "source": "getprop ro.boot.verifiedbootstate"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.boot.flash.locked",
+      "outcome": "value",
+      "detail": "1",
+      "source": "getprop ro.boot.flash.locked"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.boot.vbmeta.device_state",
+      "outcome": "value",
+      "detail": "locked",
+      "source": "getprop ro.boot.vbmeta.device_state"
+    },
+    {
+      "section": "device",
+      "key": "kernel_release",
+      "outcome": "value",
+      "detail": "6.6.118-android15-8-gc4127a25dcf3-ab15863337-4k",
+      "source": "uname -r"
+    },
+    {
+      "section": "device",
+      "key": "uid",
+      "outcome": "value",
+      "detail": "2000",
+      "source": "id -u"
+    },
+    {
+      "section": "device",
+      "key": "su_binary",
+      "outcome": "absent",
+      "source": "command -v su || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "wireless_netdevs",
+      "outcome": "value",
+      "detail": "p2p0 (driver cnss_pci), wifi-aware0 (driver cnss_pci), wlan0 (driver cnss_pci)",
+      "source": "sysfs: /sys/class/net/*/{phy80211,wireless,device/driver}"
+    },
+    {
+      "section": "interfaces",
+      "key": "wiphys",
+      "outcome": "value",
+      "detail": "phy0",
+      "source": "ls /sys/class/ieee80211 | tr '\\n' ' '"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:iw",
+      "outcome": "utility_unavailable",
+      "source": "command -v iw || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:iwpriv",
+      "outcome": "utility_unavailable",
+      "source": "command -v iwpriv || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:tcpdump",
+      "outcome": "utility_unavailable",
+      "source": "command -v tcpdump || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:ip",
+      "outcome": "value",
+      "detail": "/system/bin/ip",
+      "source": "command -v ip || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:pm",
+      "outcome": "value",
+      "detail": "/system/bin/pm",
+      "source": "command -v pm || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:service",
+      "outcome": "value",
+      "detail": "/system/bin/service",
+      "source": "command -v service || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:getprop",
+      "outcome": "value",
+      "detail": "/system/bin/getprop",
+      "source": "command -v getprop || true"
+    },
+    {
+      "section": "driver",
+      "key": "wlan_modules",
+      "outcome": "value",
+      "detail": "qca_cld3_peach_v2, rmnet_wlan, cnss2, mac80211, cnss_nl, cnss_utils, cnss_plat_ipc_qmi_svc, wlan_firmware_service, cfg80211, cnss_prealloc",
+      "source": "/proc/modules"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:con_mode",
+      "outcome": "permission_denied",
+      "source": "cat /sys/module/qca_cld3_peach_v2/parameters/con_mode"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:con_mode_epping",
+      "outcome": "permission_denied",
+      "source": "cat /sys/module/qca_cld3_peach_v2/parameters/con_mode_epping"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:con_mode_ftm",
+      "outcome": "permission_denied",
+      "source": "cat /sys/module/qca_cld3_peach_v2/parameters/con_mode_ftm"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:country_code",
+      "outcome": "permission_denied",
+      "source": "cat /sys/module/qca_cld3_peach_v2/parameters/country_code"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:enable_11d",
+      "outcome": "permission_denied",
+      "source": "cat /sys/module/qca_cld3_peach_v2/parameters/enable_11d"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:enable_dfs_chan_scan",
+      "outcome": "permission_denied",
+      "source": "cat /sys/module/qca_cld3_peach_v2/parameters/enable_dfs_chan_scan"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:fwpath",
+      "outcome": "permission_denied",
+      "source": "cat /sys/module/qca_cld3_peach_v2/parameters/fwpath"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:pcie_gen_speed",
+      "outcome": "permission_denied",
+      "source": "cat /sys/module/qca_cld3_peach_v2/parameters/pcie_gen_speed"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:prealloc_disabled",
+      "outcome": "permission_denied",
+      "source": "cat /sys/module/qca_cld3_peach_v2/parameters/prealloc_disabled"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:qdf_log_dump_at_kernel_enable",
+      "outcome": "permission_denied",
+      "source": "cat /sys/module/qca_cld3_peach_v2/parameters/qdf_log_dump_at_kernel_enable"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:qdf_log_flush_timer_period",
+      "outcome": "permission_denied",
+      "source": "cat /sys/module/qca_cld3_peach_v2/parameters/qdf_log_flush_timer_period"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:timer_multiplier",
+      "outcome": "permission_denied",
+      "source": "cat /sys/module/qca_cld3_peach_v2/parameters/timer_multiplier"
+    },
+    {
+      "section": "driver",
+      "key": "driver_string:path",
+      "outcome": "value",
+      "detail": "/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko",
+      "source": "for d in /vendor_dlkm/lib/modules /vendor/lib/modules /odm/lib/modules; do [ -e \"$d/qca_cld3_peach_v2.ko\" ] && echo \"$d/qca_cld3_peach_v2.ko\" && break; done"
+    },
+    {
+      "section": "driver",
+      "key": "driver_string:P2P_DEV_ADDR",
+      "outcome": "value",
+      "detail": "4",
+      "source": "grep -c -a -i -e 'P2P_DEV_ADDR' '/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko'"
+    },
+    {
+      "section": "driver",
+      "key": "driver_string:ART_SET_CHAN",
+      "outcome": "value",
+      "detail": "0",
+      "source": "grep -c -a -i -e 'ART_SET_CHAN' '/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko'"
+    },
+    {
+      "section": "driver",
+      "key": "driver_string:ART_BSSID",
+      "outcome": "value",
+      "detail": "0",
+      "source": "grep -c -a -i -e 'ART_BSSID' '/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko'"
+    },
+    {
+      "section": "driver",
+      "key": "driver_string:ART_GET_IF_ADDR",
+      "outcome": "value",
+      "detail": "0",
+      "source": "grep -c -a -i -e 'ART_GET_IF_ADDR' '/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko'"
+    },
+    {
+      "section": "driver",
+      "key": "driver_string:ART_TX_RATE",
+      "outcome": "value",
+      "detail": "0",
+      "source": "grep -c -a -i -e 'ART_TX_RATE' '/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko'"
+    },
+    {
+      "section": "driver",
+      "key": "driver_string:wonder",
+      "outcome": "value",
+      "detail": "0",
+      "source": "grep -c -a -i -e 'wonder' '/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko'"
+    },
+    {
+      "section": "driver",
+      "key": "driver_string:awdl",
+      "outcome": "value",
+      "detail": "0",
+      "source": "grep -c -a -i -e 'awdl' '/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini_files",
+      "outcome": "value",
+      "detail": "/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini /vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini /vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini /vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini",
+      "source": "ls /vendor/etc/wifi/WCNSS_qcom_cfg.ini /vendor/etc/wifi/*/WCNSS_qcom_cfg.ini /odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini /odm/etc/wifi/WCNSS_qcom_cfg.ini 2>/dev/null"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini:monitor_mode_concurrency",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini:local_packet_capture",
+      "outcome": "value",
+      "detail": "0",
+      "source": "cat '/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini:gNumVdevs",
+      "outcome": "value",
+      "detail": "5",
+      "source": "cat '/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini:gEnableNanSupport",
+      "outcome": "absent",
+      "source": "cat '/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini:genable_nan_datapath",
+      "outcome": "absent",
+      "source": "cat '/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini:gTDLSExternalControl",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini:gEnableTDLSOffChannel",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini:dp_direct_link_enable",
+      "outcome": "absent",
+      "source": "cat '/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini:gEnablePacketLog",
+      "outcome": "value",
+      "detail": "0",
+      "source": "cat '/odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini:monitor_mode_concurrency",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini:local_packet_capture",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini:gNumVdevs",
+      "outcome": "value",
+      "detail": "5",
+      "source": "cat '/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini:gEnableNanSupport",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini:genable_nan_datapath",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini:gTDLSExternalControl",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini:gEnableTDLSOffChannel",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini:dp_direct_link_enable",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini:gEnablePacketLog",
+      "outcome": "value",
+      "detail": "0",
+      "source": "cat '/vendor/etc/wifi/kiwi_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini:monitor_mode_concurrency",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini:local_packet_capture",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini:gNumVdevs",
+      "outcome": "value",
+      "detail": "5",
+      "source": "cat '/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini:gEnableNanSupport",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini:genable_nan_datapath",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini:gTDLSExternalControl",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini:gEnableTDLSOffChannel",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini:dp_direct_link_enable",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini:gEnablePacketLog",
+      "outcome": "value",
+      "detail": "0",
+      "source": "cat '/vendor/etc/wifi/peach/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini:monitor_mode_concurrency",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini:local_packet_capture",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini:gNumVdevs",
+      "outcome": "value",
+      "detail": "5",
+      "source": "cat '/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini:gEnableNanSupport",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini:genable_nan_datapath",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini:gTDLSExternalControl",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini:gEnableTDLSOffChannel",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini:dp_direct_link_enable",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini:gEnablePacketLog",
+      "outcome": "value",
+      "detail": "0",
+      "source": "cat '/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "board_data_dirs",
+      "outcome": "value",
+      "detail": "/odm/etc/wifi/peach/ /vendor/etc/wifi/kiwi_v2/ /vendor/etc/wifi/peach/ /vendor/etc/wifi/peach_v2/",
+      "source": "ls -d /odm/etc/wifi/*/ /vendor/etc/wifi/*/ 2>/dev/null | tr '\\n' ' '"
+    },
+    {
+      "section": "firmware",
+      "key": "bdf_bin_version",
+      "outcome": "value",
+      "detail": "25",
+      "source": "cat /odm/etc/wifi/bin_version"
+    },
+    {
+      "section": "firmware",
+      "key": "firmware_dir",
+      "outcome": "permission_denied",
+      "source": "ls /vendor/firmware/wlan"
+    },
+    {
+      "section": "android",
+      "key": "feature:android.hardware.wifi",
+      "outcome": "value",
+      "detail": "declared",
+      "source": "pm list features"
+    },
+    {
+      "section": "android",
+      "key": "feature:android.hardware.wifi.direct",
+      "outcome": "value",
+      "detail": "declared",
+      "source": "pm list features"
+    },
+    {
+      "section": "android",
+      "key": "feature:android.hardware.wifi.aware",
+      "outcome": "absent",
+      "source": "pm list features"
+    },
+    {
+      "section": "android",
+      "key": "feature:android.hardware.wifi.rtt",
+      "outcome": "absent",
+      "source": "pm list features"
+    },
+    {
+      "section": "android",
+      "key": "feature:android.hardware.wifi.passpoint",
+      "outcome": "value",
+      "detail": "declared",
+      "source": "pm list features"
+    },
+    {
+      "section": "android",
+      "key": "service:wifi",
+      "outcome": "value",
+      "detail": "registered",
+      "source": "service check wifi"
+    },
+    {
+      "section": "android",
+      "key": "service:wifip2p",
+      "outcome": "value",
+      "detail": "registered",
+      "source": "service check wifip2p"
+    },
+    {
+      "section": "android",
+      "key": "service:wifiaware",
+      "outcome": "absent",
+      "source": "service check wifiaware"
+    },
+    {
+      "section": "android",
+      "key": "service:wifirtt",
+      "outcome": "absent",
+      "source": "service check wifirtt"
+    },
+    {
+      "section": "android",
+      "key": "service:nearby",
+      "outcome": "value",
+      "detail": "registered",
+      "source": "service check nearby"
+    },
+    {
+      "section": "android",
+      "key": "service:com.google.android.moseyservice.IMoseyService/default",
+      "outcome": "absent",
+      "source": "service check com.google.android.moseyservice.IMoseyService/default"
+    },
+    {
+      "section": "android",
+      "key": "mosey:package",
+      "outcome": "value",
+      "detail": "installed, enabled",
+      "source": "pm list packages -e com.google.android.mosey; echo --; pm list packages -d com.google.android.mosey"
+    },
+    {
+      "section": "android",
+      "key": "mosey:version",
+      "outcome": "value",
+      "detail": "1.0.1019059359",
+      "source": "dumpsys package com.google.android.mosey | awk -F= '/versionName=/ { if (!v) v = $2 } END { print v }'"
+    },
+    {
+      "section": "android",
+      "key": "mosey:file:/system_ext/etc/init/mosey.rc",
+      "outcome": "value",
+      "detail": "present",
+      "source": "[ -e '/system_ext/etc/init/mosey.rc' ] && echo present"
+    },
+    {
+      "section": "android",
+      "key": "mosey:file:/system_ext/etc/vintf/manifest/manifest_mosey.xml",
+      "outcome": "value",
+      "detail": "present",
+      "source": "[ -e '/system_ext/etc/vintf/manifest/manifest_mosey.xml' ] && echo present"
+    },
+    {
+      "section": "android",
+      "key": "mosey:file:/system_ext/lib64/libmosey_daemon_ffi.so",
+      "outcome": "value",
+      "detail": "present",
+      "source": "[ -e '/system_ext/lib64/libmosey_daemon_ffi.so' ] && echo present"
+    },
+    {
+      "section": "android",
+      "key": "mosey:file:/system_ext/priv-app/MoseyApp",
+      "outcome": "value",
+      "detail": "present",
+      "source": "[ -e '/system_ext/priv-app/MoseyApp' ] && echo present"
+    },
+    {
+      "section": "android",
+      "key": "mosey:file:/system_ext/bin/mosey_server",
+      "outcome": "value",
+      "detail": "listed in /system_ext/bin",
+      "source": "ls /system_ext/bin | grep -x mosey_server"
+    },
+    {
+      "section": "android",
+      "key": "mosey:init_service_state",
+      "outcome": "absent",
+      "source": "getprop init.svc.mosey_server"
+    },
+    {
+      "section": "android",
+      "key": "mosey_ffi_string:path",
+      "outcome": "value",
+      "detail": "/system_ext/lib64/libmosey_daemon_ffi.so",
+      "source": "[ -r '/system_ext/lib64/libmosey_daemon_ffi.so' ] && echo '/system_ext/lib64/libmosey_daemon_ffi.so'"
+    },
+    {
+      "section": "android",
+      "key": "mosey_ffi_string:P2P_DEV_ADDR",
+      "outcome": "value",
+      "detail": "0",
+      "source": "grep -c -a -i -e 'P2P_DEV_ADDR' '/system_ext/lib64/libmosey_daemon_ffi.so'"
+    },
+    {
+      "section": "android",
+      "key": "mosey_ffi_string:ART_SET_CHAN",
+      "outcome": "value",
+      "detail": "3",
+      "source": "grep -c -a -i -e 'ART_SET_CHAN' '/system_ext/lib64/libmosey_daemon_ffi.so'"
+    },
+    {
+      "section": "android",
+      "key": "mosey_ffi_string:ART_BSSID",
+      "outcome": "value",
+      "detail": "2",
+      "source": "grep -c -a -i -e 'ART_BSSID' '/system_ext/lib64/libmosey_daemon_ffi.so'"
+    },
+    {
+      "section": "android",
+      "key": "mosey_ffi_string:ART_GET_IF_ADDR",
+      "outcome": "value",
+      "detail": "1",
+      "source": "grep -c -a -i -e 'ART_GET_IF_ADDR' '/system_ext/lib64/libmosey_daemon_ffi.so'"
+    },
+    {
+      "section": "android",
+      "key": "mosey_ffi_string:ART_TX_RATE",
+      "outcome": "value",
+      "detail": "3",
+      "source": "grep -c -a -i -e 'ART_TX_RATE' '/system_ext/lib64/libmosey_daemon_ffi.so'"
+    },
+    {
+      "section": "android",
+      "key": "mosey_ffi_string:wonder",
+      "outcome": "value",
+      "detail": "1",
+      "source": "grep -c -a -i -e 'wonder' '/system_ext/lib64/libmosey_daemon_ffi.so'"
+    },
+    {
+      "section": "android",
+      "key": "mosey_ffi_string:awdl",
+      "outcome": "value",
+      "detail": "0",
+      "source": "grep -c -a -i -e 'awdl' '/system_ext/lib64/libmosey_daemon_ffi.so'"
+    }
+  ],
+  "capabilities": [
+    {
+      "capability": "MonitorRx",
+      "status": "permission_denied",
+      "evidence": "E0",
+      "basis": "nl80211 socket: Permission denied (os error 13)"
+    },
+    {
+      "capability": "ManagementFrameTx",
+      "status": "permission_denied",
+      "evidence": "E0",
+      "basis": "nl80211 socket: Permission denied (os error 13)"
+    },
+    {
+      "capability": "ManagementFrameRx",
+      "status": "permission_denied",
+      "evidence": "E0",
+      "basis": "nl80211 socket: Permission denied (os error 13)"
+    },
+    {
+      "capability": "RemainOnChannel",
+      "status": "permission_denied",
+      "evidence": "E0",
+      "basis": "nl80211 socket: Permission denied (os error 13)"
+    },
+    {
+      "capability": "ConcurrentInterfaces",
+      "status": "permission_denied",
+      "evidence": "E0",
+      "basis": "nl80211 socket: Permission denied (os error 13)"
+    },
+    {
+      "capability": "RawDataFrameTx",
+      "status": "not_tested",
+      "evidence": "E0",
+      "basis": "needs an opt-in active experiment; this probe is read-only"
+    },
+    {
+      "capability": "RawDataFrameRx",
+      "status": "not_tested",
+      "evidence": "E0",
+      "basis": "needs an opt-in active experiment; this probe is read-only"
+    },
+    {
+      "capability": "TxCompletion",
+      "status": "not_tested",
+      "evidence": "E0",
+      "basis": "needs an opt-in active experiment; this probe is read-only"
+    },
+    {
+      "capability": "TxAcknowledgement",
+      "status": "not_tested",
+      "evidence": "E0",
+      "basis": "needs an opt-in active experiment; this probe is read-only"
+    },
+    {
+      "capability": "ChannelSwitch",
+      "status": "not_tested",
+      "evidence": "E0",
+      "basis": "needs an opt-in active experiment; this probe is read-only"
+    },
+    {
+      "capability": "HardwareTimestamp",
+      "status": "not_tested",
+      "evidence": "E0",
+      "basis": "needs an opt-in active experiment; this probe is read-only"
+    },
+    {
+      "capability": "MoseyDriverCommands",
+      "status": "unsupported",
+      "evidence": "E1",
+      "basis": "driver module: ART_* command strings on 0 lines (control P2P_DEV_ADDR: 4 lines); Mosey daemon library references ART_SET_CHAN: 3"
+    }
+  ]
+}

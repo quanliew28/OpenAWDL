@@ -1,0 +1,41 @@
+# Poco F3 (alioth, CP2A.260605.016, kernel 4.19.325) console-ramoops-0 excerpt, 2026-12-09
+# awdl-lab ibss-up --ifname awdl0 --freq 5745; 1st line: attempt with wlan0 associated; rest: --wifi-off attempt.
+# Unrelated lines (battery, display, PMO/WoW) removed; nothing else edited.
+[57108.490478] [awdl-l][0x131174a2f13][02:46:03.930252] wlan: [4397:E:HDD] __wlan_hdd_cfg80211_join_ibss: 20385: This concurrency combination is not allowed
+[57176.288909] [awdl-l][0x13164e10151][02:47:11.728682] wlan: [4568:E:REGULATORY] reg_freq_to_chan: 1670: invalid frequency 149
+[57176.288981] [schedu][0x13164e1068c][02:47:11.728752] wlan: [2899:E:REGULATORY] reg_get_chan_enum_for_freq: 2872: invalid channel center frequency 149
+[57176.288992] [schedu][0x13164e10785][02:47:11.728764] wlan: [2899:E:REGULATORY] reg_get_channel_reg_power_for_freq: 3399: channel is invalid
+[57176.289019] [schedu][0x13164e1098d][02:47:11.728791] wlan: [2899:E:REGULATORY] reg_chan_band_to_freq: 2485: Invalid channel 0
+[57176.289042] [schedu][0x13164e10a75][02:47:11.728804] wlan: [2899:E:REGULATORY] reg_get_chan_enum_for_freq: 2872: invalid channel center frequency 149
+[57176.289052] [schedu][0x13164e10c03][02:47:11.728824] wlan: [2899:E:REGULATORY] reg_get_channel_flags_for_freq: 2937: chan freq is not valid
+[57176.296024] [schedu][0x13164e316be][02:47:11.735794] wlan: [2899:E:REGULATORY] reg_legacy_chan_to_freq: 1739: Invalid channel 0
+[57176.296044] [schedu][0x13164e31869][02:47:11.735816] wlan: [2899:E:REGULATORY] reg_get_chan_enum_for_freq: 2872: invalid channel center frequency 0
+[57176.296053] [schedu][0x13164e3191f][02:47:11.735826] wlan: [2899:E:REGULATORY] reg_get_channel_flags_for_freq: 2937: chan freq is not valid
+[57176.296087] [schedu][0x13164e31bb1][02:47:11.735860] wlan: [2899:E:REGULATORY] reg_get_chan_enum_for_freq: 2872: invalid channel center frequency 149
+[57176.296096] [schedu][0x13164e31c54][02:47:11.735869] wlan: [2899:E:REGULATORY] reg_get_channel_flags_for_freq: 2937: chan freq is not valid
+[57176.298320] [binder][0x13164e3c2be][02:47:11.738088] wlan: [3019:E:wifipos] wifi_pos_process_app_reg_req: 608: Received App Req Req pid(1778386146), len(16)
+[57176.406501] [soft_i][0x131650374b7][02:47:11.846274] wlan: [0:E:DP] dp_peer_find_add_id: peer 0000000000000000 ID 18 vid 1 mac 00:25:00:ff:94:73
+[57176.406522] [soft_i][0x13165037649][02:47:11.846295] wlan: [0:E:DP] dp_peer_map_ast: peer 0000000000000000 ID 42 vid 1 mac 00:25:00:ff:94:73
+[57176.416174] [schedu][0x131650649b7][02:47:11.855941] wlan: [2899:E:mlme] mlme_get_vdev_bss_peer_mac_addr: 732: peer is null
+[57176.416189] [schedu][0x13165064b53][02:47:11.855962] wlan: [2899:E:WMA] wma_vdev_start_resp_handler: Failed to get bssid
+[57188.442574] [soft_i][0x13172c9a448][02:47:23.882323] wlan: [0:E:SER] wlan_serialization_timer_handler: 616: Active cmd timeout for cmd_type 26 vdev 1
+[57188.442999] Kernel panic - not syncing: CFI failure (target: wlan_serialization_generic_timer_cb.cfi_jt+0x0/0x4)
+[57188.442999] 
+[57188.443028] CPU: 2 PID: 2899 Comm: scheduler_threa Tainted: G S      W         4.19.325-cip135-st19-perf-g2fbe35cee4e6 #1
+[57188.443040] Hardware name: Qualcomm Technologies, Inc. xiaomi alioth (DT)
+[57188.443053] Call trace:
+[57188.443075]  dump_backtrace.cfi_jt+0x0/0x4
+[57188.443096]  __dump_stack+0x24/0x30
+[57188.443109]  dump_stack+0x88/0xcc
+[57188.443128]  panic+0x160/0x390
+[57188.443147]  scs_task_reset+0x0/0x10
+[57188.443166]  __cfi_check+0x2f8/0x86178
+[57188.443179]  __cfi_slowpath+0x10c/0x168
+[57188.443198]  scheduler_timer_q_mq_handler+0xf0/0xf8
+[57188.443211]  scheduler_thread+0x1a8/0x3f0
+[57188.443230]  kthread+0x154/0x18c
+[57188.443244]  ret_from_fork+0x10/0x18
+[57188.443267] SMP: stopping secondary CPUs
+[57188.443292] CPU3: stopping
+[57188.443318] CPU: 3 PID: 1769 Comm: kworker/u16:8 Tainted: G S      W         4.19.325-cip135-st19-perf-g2fbe35cee4e6 #1
+[57188.443329] Hardware name: Qualcomm Technologies, Inc. xiaomi alioth (DT)

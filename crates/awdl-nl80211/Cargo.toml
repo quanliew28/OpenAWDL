@@ -1,0 +1,19 @@
+[package]
+name = "awdl-nl80211"
+version = "0.1.0"
+description = "Minimal nl80211 generic-netlink messages and client for AWDL feasibility research"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# Wiphy capability types are serialised into the probe's JSON report.
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+# Netlink socket syscalls.
+libc = "0.2"
+
+[lints]
+workspace = true

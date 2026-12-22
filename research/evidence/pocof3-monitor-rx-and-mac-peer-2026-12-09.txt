@@ -1,0 +1,35 @@
+# 2026-12-09, Poco F3 (alioth, PixelOS 17) and the developer's Mac (AirDrop window open,
+# awdl0 active, infra ch 36/160 MHz, ~1 m apart). MAC addresses cut to the last octet
+# (..:f0 = the Mac's awdl0, confirmed with ifconfig) or replaced by <POCO>/<other>.
+
+## 1. RX: Poco in global monitor mode (stock kernel), tools/lab/monitor.sh SERIAL 5745 20
+con_mode now: 4
+wlan0 ifindex=24 type=MONITOR phy=0 mac=..:34
+RESULT set-channel: wlan0 (MONITOR) on 5745 MHz
+181 packets received by filter, 0 dropped
++0.000s freq=5745 rssi=-26 MIF src=..:f0 dst=bcast bssid=awdl-bssid seq=3397 phy_tx=1833459845 sync(master=..:f0 master_ch=6 next_aw_ch=149 aw=56885) election(v2 master=..:f0 metric=510) chseq=[36, 0, 149, 0, 0, 149, 36, 36, 6, 0, 149, 0, 0, 149, 36, 36] version=0xa0 devclass=1 name=<redacted> data_path
++3.240s freq=5745 rssi=-26 MIF src=..:f0 dst=bcast bssid=awdl-bssid seq=3430 phy_tx=1836921820 sync(master=..:f0 master_ch=6 next_aw_ch=149 aw=57097) election(v2 master=..:f0 metric=510) chseq=[36, 0, 149, 0, 0, 0, 0, 0, 6, 0, 149, 0, 0, 0, 0, 0] version=0xa0 devclass=1 name=<redacted> data_path
+frames: 178 {"data": 1, "mif": 45, "other": 132}
+  AWDL transmitter ..:ec: {"mif": 3} freqs {5745: 3} rssi Some((-92, -91))
+  AWDL transmitter ..:f0: {"data": 1, "mif": 42} freqs {5745: 43} rssi Some((-28, -25))
+RESULT capture: 46 AWDL frames from 2 transmitters
+restore: con_mode 0, Wi-Fi on
+(The capture file itself is kept outside the repo.)
+
+## 2. TX seen by the Mac: Poco on the patched kernel (fastboot boot), awdl0 = unassociated
+## STATION, awdl-lab send-psf --ifname awdl0 --freq 5745 --seconds 60.
+## Mac: /usr/bin/log stream --level debug --predicate 'process == "kernel" AND eventMessage CONTAINS "awdl"'
+## (no sudo). Times are relative to the start of the Poco's transmission.
+
+Poco: sent (kernel accepted): 1448 {"mif": 916, "psf": 532}; tx status: ack=1446 no_ack=2
+
+Mac peer count (AWDLStateDump "peers:"): before [0, 0, 0, 0]; during [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2]; after [2, 2, 2]
+Mac log lines naming the Poco's awdl0 MAC: 3, all from pppDone:
+ -1.0s AWDLStateDump: AWDL up time: 8638 Secs, <other> peers:0, cached:0(0), rtg(0), <SDB: :(<other>)  36, infraRT:Yes, country:<redacted>>
+ +1.0s pppDone[8815] Packet queue for <POCO>  is EMPTY
+ +1.0s pppDone[8829] Posted Peer Presence for <POCO>, uploading 0 packets to stack. Cached peer count 0
+ +5.0s AWDLStateDump: AWDL up time: 8644 Secs, <other> peers:1, ...
++34.0s AWDLStateDump: AWDL up time: 8673 Secs, <other> peers:2, ...
+       (transmission ended at +62 s)
++67.0s pppDone[8835] Posted Peer Absence for <POCO>. Cached peer count 0
+Throughout: runElection / programChipWithNewMaster keep the Mac's own master, metric 510 (not the Poco).

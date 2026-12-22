@@ -1,0 +1,842 @@
+{
+  "schema": 1,
+  "tool": "awdl-probe 0.1.0",
+  "transport": "local",
+  "observations": [
+    {
+      "section": "device",
+      "key": "prop:ro.product.manufacturer",
+      "outcome": "value",
+      "detail": "Xiaomi",
+      "source": "getprop ro.product.manufacturer"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.product.model",
+      "outcome": "value",
+      "detail": "M2012K11AG",
+      "source": "getprop ro.product.model"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.product.device",
+      "outcome": "value",
+      "detail": "alioth",
+      "source": "getprop ro.product.device"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.soc.manufacturer",
+      "outcome": "value",
+      "detail": "QTI",
+      "source": "getprop ro.soc.manufacturer"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.soc.model",
+      "outcome": "value",
+      "detail": "SM8250",
+      "source": "getprop ro.soc.model"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.board.platform",
+      "outcome": "value",
+      "detail": "kona",
+      "source": "getprop ro.board.platform"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.product.cpu.abi",
+      "outcome": "value",
+      "detail": "arm64-v8a",
+      "source": "getprop ro.product.cpu.abi"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.version.release",
+      "outcome": "value",
+      "detail": "17",
+      "source": "getprop ro.build.version.release"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.version.sdk",
+      "outcome": "value",
+      "detail": "37",
+      "source": "getprop ro.build.version.sdk"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.display.id",
+      "outcome": "value",
+      "detail": "CP2A.260605.016",
+      "source": "getprop ro.build.display.id"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.version.oplusrom.display",
+      "outcome": "absent",
+      "source": "getprop ro.build.version.oplusrom.display"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.version.security_patch",
+      "outcome": "value",
+      "detail": "2026-09-01",
+      "source": "getprop ro.build.version.security_patch"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.fingerprint",
+      "outcome": "value",
+      "detail": "POCO/alioth_global/alioth:13/TKQ1.221114.001/V816.0.3.0.TKHMIXM:user/release-keys",
+      "source": "getprop ro.build.fingerprint"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.vendor.build.fingerprint",
+      "outcome": "value",
+      "detail": "POCO/alioth_global/alioth:13/TKQ1.221114.001/V816.0.3.0.TKHMIXM:user/release-keys",
+      "source": "getprop ro.vendor.build.fingerprint"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.build.type",
+      "outcome": "value",
+      "detail": "user",
+      "source": "getprop ro.build.type"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.debuggable",
+      "outcome": "value",
+      "detail": "0",
+      "source": "getprop ro.debuggable"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.boot.verifiedbootstate",
+      "outcome": "value",
+      "detail": "green",
+      "source": "getprop ro.boot.verifiedbootstate"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.boot.flash.locked",
+      "outcome": "value",
+      "detail": "1",
+      "source": "getprop ro.boot.flash.locked"
+    },
+    {
+      "section": "device",
+      "key": "prop:ro.boot.vbmeta.device_state",
+      "outcome": "value",
+      "detail": "locked",
+      "source": "getprop ro.boot.vbmeta.device_state"
+    },
+    {
+      "section": "device",
+      "key": "kernel_release",
+      "outcome": "value",
+      "detail": "4.19.325-cip135-st19-perf-g2fbe35cee4e6",
+      "source": "uname -r"
+    },
+    {
+      "section": "device",
+      "key": "uid",
+      "outcome": "value",
+      "detail": "0",
+      "source": "id -u"
+    },
+    {
+      "section": "device",
+      "key": "su_binary",
+      "outcome": "value",
+      "detail": "/product/bin/su",
+      "source": "command -v su || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "wireless_netdevs",
+      "outcome": "value",
+      "detail": "p2p0 (driver cnss_pci), wifi-aware0 (driver cnss_pci), wlan0 (driver cnss_pci)",
+      "source": "sysfs: /sys/class/net/*/{phy80211,wireless,device/driver}"
+    },
+    {
+      "section": "interfaces",
+      "key": "wiphys",
+      "outcome": "value",
+      "detail": "phy0",
+      "source": "ls /sys/class/ieee80211 | tr '\\n' ' '"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:iw",
+      "outcome": "utility_unavailable",
+      "source": "command -v iw || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:iwpriv",
+      "outcome": "utility_unavailable",
+      "source": "command -v iwpriv || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:tcpdump",
+      "outcome": "value",
+      "detail": "/system/bin/tcpdump",
+      "source": "command -v tcpdump || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:ip",
+      "outcome": "value",
+      "detail": "/system/bin/ip",
+      "source": "command -v ip || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:pm",
+      "outcome": "value",
+      "detail": "/system/bin/pm",
+      "source": "command -v pm || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:service",
+      "outcome": "value",
+      "detail": "/system/bin/service",
+      "source": "command -v service || true"
+    },
+    {
+      "section": "interfaces",
+      "key": "utility:getprop",
+      "outcome": "value",
+      "detail": "/system/bin/getprop",
+      "source": "command -v getprop || true"
+    },
+    {
+      "section": "driver",
+      "key": "wlan_modules",
+      "outcome": "absent",
+      "source": "/proc/modules"
+    },
+    {
+      "section": "driver",
+      "key": "wlan_driver",
+      "outcome": "value",
+      "detail": "qcacld built into the kernel as `wlan`",
+      "source": "[ -d /sys/module/wlan/parameters ] && echo built-in"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:con_mode",
+      "outcome": "value",
+      "detail": "0",
+      "source": "cat /sys/module/wlan/parameters/con_mode"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:con_mode_epping",
+      "outcome": "value",
+      "detail": "0",
+      "source": "cat /sys/module/wlan/parameters/con_mode_epping"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:con_mode_ftm",
+      "outcome": "value",
+      "detail": "0",
+      "source": "cat /sys/module/wlan/parameters/con_mode_ftm"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:country_code",
+      "outcome": "value",
+      "detail": "<readable, value not collected>",
+      "source": "cat /sys/module/wlan/parameters/country_code"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:enable_11d",
+      "outcome": "value",
+      "detail": "<readable, value not collected>",
+      "source": "cat /sys/module/wlan/parameters/enable_11d"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:enable_dfs_chan_scan",
+      "outcome": "value",
+      "detail": "<readable, value not collected>",
+      "source": "cat /sys/module/wlan/parameters/enable_dfs_chan_scan"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:fwpath",
+      "outcome": "value",
+      "detail": "",
+      "source": "cat /sys/module/wlan/parameters/fwpath"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:prealloc_disabled",
+      "outcome": "value",
+      "detail": "<readable, value not collected>",
+      "source": "cat /sys/module/wlan/parameters/prealloc_disabled"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:qdf_log_dump_at_kernel_enable",
+      "outcome": "value",
+      "detail": "<readable, value not collected>",
+      "source": "cat /sys/module/wlan/parameters/qdf_log_dump_at_kernel_enable"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:qdf_log_flush_timer_period",
+      "outcome": "value",
+      "detail": "<readable, value not collected>",
+      "source": "cat /sys/module/wlan/parameters/qdf_log_flush_timer_period"
+    },
+    {
+      "section": "driver",
+      "key": "module_param:timer_multiplier",
+      "outcome": "value",
+      "detail": "<readable, value not collected>",
+      "source": "cat /sys/module/wlan/parameters/timer_multiplier"
+    },
+    {
+      "section": "firmware",
+      "key": "ini_files",
+      "outcome": "value",
+      "detail": "/vendor/etc/wifi/WCNSS_qcom_cfg.ini /vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini",
+      "source": "ls /vendor/etc/wifi/WCNSS_qcom_cfg.ini /vendor/etc/wifi/*/WCNSS_qcom_cfg.ini /odm/vendor/etc/wifi/WCNSS_qcom_cfg.ini /odm/etc/wifi/WCNSS_qcom_cfg.ini /vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini 2>/dev/null"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/WCNSS_qcom_cfg.ini:monitor_mode_concurrency",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/WCNSS_qcom_cfg.ini:local_packet_capture",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/WCNSS_qcom_cfg.ini:gNumVdevs",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/WCNSS_qcom_cfg.ini:gEnableNanSupport",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/WCNSS_qcom_cfg.ini:genable_nan_datapath",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/WCNSS_qcom_cfg.ini:gTDLSExternalControl",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/WCNSS_qcom_cfg.ini:gEnableTDLSOffChannel",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/WCNSS_qcom_cfg.ini:dp_direct_link_enable",
+      "outcome": "absent",
+      "source": "cat '/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/etc/wifi/WCNSS_qcom_cfg.ini:gEnablePacketLog",
+      "outcome": "value",
+      "detail": "0",
+      "source": "cat '/vendor/etc/wifi/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini:monitor_mode_concurrency",
+      "outcome": "absent",
+      "source": "cat '/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini:local_packet_capture",
+      "outcome": "absent",
+      "source": "cat '/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini:gNumVdevs",
+      "outcome": "absent",
+      "source": "cat '/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini:gEnableNanSupport",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini:genable_nan_datapath",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini:gTDLSExternalControl",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini:gEnableTDLSOffChannel",
+      "outcome": "value",
+      "detail": "1",
+      "source": "cat '/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini:dp_direct_link_enable",
+      "outcome": "absent",
+      "source": "cat '/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "ini:/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini:gEnablePacketLog",
+      "outcome": "value",
+      "detail": "0",
+      "source": "cat '/vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini'"
+    },
+    {
+      "section": "firmware",
+      "key": "board_data_dirs",
+      "outcome": "absent",
+      "source": "ls -d /odm/etc/wifi/*/ /vendor/etc/wifi/*/ 2>/dev/null | tr '\\n' ' '"
+    },
+    {
+      "section": "firmware",
+      "key": "bdf_bin_version",
+      "outcome": "absent",
+      "source": "cat /odm/etc/wifi/bin_version"
+    },
+    {
+      "section": "firmware",
+      "key": "firmware_dir",
+      "outcome": "value",
+      "detail": "qca_cld",
+      "source": "ls /vendor/firmware/wlan"
+    },
+    {
+      "section": "android",
+      "key": "feature:android.hardware.wifi",
+      "outcome": "value",
+      "detail": "declared",
+      "source": "pm list features"
+    },
+    {
+      "section": "android",
+      "key": "feature:android.hardware.wifi.direct",
+      "outcome": "value",
+      "detail": "declared",
+      "source": "pm list features"
+    },
+    {
+      "section": "android",
+      "key": "feature:android.hardware.wifi.aware",
+      "outcome": "value",
+      "detail": "declared",
+      "source": "pm list features"
+    },
+    {
+      "section": "android",
+      "key": "feature:android.hardware.wifi.rtt",
+      "outcome": "value",
+      "detail": "declared",
+      "source": "pm list features"
+    },
+    {
+      "section": "android",
+      "key": "feature:android.hardware.wifi.passpoint",
+      "outcome": "value",
+      "detail": "declared",
+      "source": "pm list features"
+    },
+    {
+      "section": "android",
+      "key": "service:wifi",
+      "outcome": "value",
+      "detail": "registered",
+      "source": "service check wifi"
+    },
+    {
+      "section": "android",
+      "key": "service:wifip2p",
+      "outcome": "value",
+      "detail": "registered",
+      "source": "service check wifip2p"
+    },
+    {
+      "section": "android",
+      "key": "service:wifiaware",
+      "outcome": "value",
+      "detail": "registered",
+      "source": "service check wifiaware"
+    },
+    {
+      "section": "android",
+      "key": "service:wifirtt",
+      "outcome": "value",
+      "detail": "registered",
+      "source": "service check wifirtt"
+    },
+    {
+      "section": "android",
+      "key": "service:nearby",
+      "outcome": "value",
+      "detail": "registered",
+      "source": "service check nearby"
+    },
+    {
+      "section": "android",
+      "key": "service:com.google.android.moseyservice.IMoseyService/default",
+      "outcome": "absent",
+      "source": "service check com.google.android.moseyservice.IMoseyService/default"
+    },
+    {
+      "section": "android",
+      "key": "mosey:package",
+      "outcome": "value",
+      "detail": "installed, enabled",
+      "source": "pm list packages -e com.google.android.mosey; echo --; pm list packages -d com.google.android.mosey"
+    },
+    {
+      "section": "android",
+      "key": "mosey:version",
+      "outcome": "value",
+      "detail": "1.0.1019059359",
+      "source": "dumpsys package com.google.android.mosey | awk -F= '/versionName=/ { if (!v) v = $2 } END { print v }'"
+    },
+    {
+      "section": "android",
+      "key": "mosey:file:/system_ext/etc/init/mosey.rc",
+      "outcome": "absent",
+      "source": "[ -e '/system_ext/etc/init/mosey.rc' ] && echo present"
+    },
+    {
+      "section": "android",
+      "key": "mosey:file:/system_ext/etc/vintf/manifest/manifest_mosey.xml",
+      "outcome": "absent",
+      "source": "[ -e '/system_ext/etc/vintf/manifest/manifest_mosey.xml' ] && echo present"
+    },
+    {
+      "section": "android",
+      "key": "mosey:file:/system_ext/lib64/libmosey_daemon_ffi.so",
+      "outcome": "absent",
+      "source": "[ -e '/system_ext/lib64/libmosey_daemon_ffi.so' ] && echo present"
+    },
+    {
+      "section": "android",
+      "key": "mosey:file:/system_ext/priv-app/MoseyApp",
+      "outcome": "absent",
+      "source": "[ -e '/system_ext/priv-app/MoseyApp' ] && echo present"
+    },
+    {
+      "section": "android",
+      "key": "mosey:file:/system_ext/bin/mosey_server",
+      "outcome": "absent",
+      "source": "ls /system_ext/bin | grep -x mosey_server"
+    },
+    {
+      "section": "android",
+      "key": "mosey:init_service_state",
+      "outcome": "absent",
+      "source": "getprop init.svc.mosey_server"
+    },
+    {
+      "section": "android",
+      "key": "mosey_ffi_string:path",
+      "outcome": "absent",
+      "source": "[ -r '/system_ext/lib64/libmosey_daemon_ffi.so' ] && echo '/system_ext/lib64/libmosey_daemon_ffi.so'"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:iftypes",
+      "outcome": "value",
+      "detail": "ADHOC STATION AP MONITOR P2P_CLIENT P2P_GO NAN",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:software_iftypes",
+      "outcome": "absent",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:commands",
+      "outcome": "value",
+      "detail": "SET_INTERFACE NEW_INTERFACE NEW_KEY START_AP NEW_STATION SET_BSS JOIN_IBSS TESTMODE CONNECT DISCONNECT SET_PMKSA DEL_PMKSA FLUSH_PMKSA REMAIN_ON_CHANNEL FRAME SET_CHANNEL FRAME_WAIT_CANCEL START_SCHED_SCAN TDLS_OPER TDLS_MGMT UPDATE_FT_IES CHANNEL_SWITCH UPDATE_CONNECT_PARAMS",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:tx_frame_types:ADHOC",
+      "outcome": "value",
+      "detail": "0x0000 0x0010 0x0020 0x0030 0x0040 0x0050 0x0060 0x0070 0x0080 0x0090 0x00a0 0x00b0 0x00c0 0x00d0 0x00e0 0x00f0",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:tx_frame_types:STATION",
+      "outcome": "value",
+      "detail": "0x0000 0x0010 0x0020 0x0030 0x0040 0x0050 0x0060 0x0070 0x0080 0x0090 0x00a0 0x00b0 0x00c0 0x00d0 0x00e0 0x00f0",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:tx_frame_types:AP",
+      "outcome": "value",
+      "detail": "0x0000 0x0010 0x0020 0x0030 0x0040 0x0050 0x0060 0x0070 0x0080 0x0090 0x00a0 0x00b0 0x00c0 0x00d0 0x00e0 0x00f0",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:tx_frame_types:P2P_CLIENT",
+      "outcome": "value",
+      "detail": "0x0000 0x0010 0x0020 0x0030 0x0040 0x0050 0x0060 0x0070 0x0080 0x0090 0x00a0 0x00b0 0x00c0 0x00d0 0x00e0 0x00f0",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:tx_frame_types:P2P_GO",
+      "outcome": "value",
+      "detail": "0x0000 0x0010 0x0020 0x0030 0x0040 0x0050 0x0060 0x0070 0x0080 0x0090 0x00a0 0x00b0 0x00c0 0x00d0 0x00e0 0x00f0",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:rx_frame_types:ADHOC",
+      "outcome": "value",
+      "detail": "0x0000 0x0020 0x0040 0x00a0 0x00b0 0x00c0 0x00d0",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:rx_frame_types:STATION",
+      "outcome": "value",
+      "detail": "0x0040 0x00b0 0x00d0",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:rx_frame_types:AP",
+      "outcome": "value",
+      "detail": "0x0000 0x0020 0x0040 0x00a0 0x00b0 0x00c0 0x00d0",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:rx_frame_types:P2P_CLIENT",
+      "outcome": "value",
+      "detail": "0x0040 0x00d0",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:rx_frame_types:P2P_GO",
+      "outcome": "value",
+      "detail": "0x0000 0x0020 0x0040 0x00a0 0x00b0 0x00c0 0x00d0",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:max_remain_on_channel_ms",
+      "outcome": "value",
+      "detail": "5000",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:offchannel_tx_ok",
+      "outcome": "value",
+      "detail": "true",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:combination:0",
+      "outcome": "value",
+      "detail": "3x[STATION]; max 3 ifaces; 2 channels",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:combination:1",
+      "outcome": "value",
+      "detail": "1x[STATION] + 1x[ADHOC]; max 2 ifaces; 2 channels",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:combination:2",
+      "outcome": "value",
+      "detail": "3x[AP]; max 3 ifaces; 2 channels",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:combination:3",
+      "outcome": "value",
+      "detail": "1x[P2P_CLIENT] + 1x[P2P_GO]; max 2 ifaces; 2 channels",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:combination:4",
+      "outcome": "value",
+      "detail": "2x[STATION] + 2x[AP]; max 4 ifaces; 2 channels",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:combination:5",
+      "outcome": "value",
+      "detail": "2x[STATION] + 2x[P2P_CLIENT P2P_GO]; max 4 ifaces; 2 channels",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:combination:6",
+      "outcome": "value",
+      "detail": "2x[STATION] + 1x[P2P_GO] + 1x[AP]; max 4 ifaces; 2 channels",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:combination:7",
+      "outcome": "value",
+      "detail": "1x[STATION] + 1x[P2P_CLIENT P2P_GO] + 1x[AP]; max 3 ifaces; 2 channels",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:combination:8",
+      "outcome": "value",
+      "detail": "1x[STATION] + 2x[P2P_CLIENT P2P_GO]; max 3 ifaces; 2 channels",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:combination:9",
+      "outcome": "value",
+      "detail": "3x[MONITOR]; max 3 ifaces; 2 channels",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    },
+    {
+      "section": "nl80211",
+      "key": "phy0:ext_features",
+      "outcome": "value",
+      "detail": "VHT_IBSS BEACON_RATE_LEGACY BEACON_RATE_HT BEACON_RATE_VHT MGMT_TX_RANDOM_TA SCHED_SCAN_RELATIVE_RSSI FILS_SK_OFFLOAD FILS_MAX_CHANNEL_TIME ACCEPT_BCAST_PROBE_RESP OCE_PROBE_REQ_HIGH_TX_RATE OCE_PROBE_REQ_DEFERRAL_SUPPRESSION LOW_SPAN_SCAN LOW_POWER_SCAN HIGH_ACCURACY_SCAN DFS_OFFLOAD",
+      "source": "NL80211_CMD_GET_WIPHY (split dump)"
+    }
+  ],
+  "capabilities": [
+    {
+      "capability": "MonitorRx",
+      "status": "supported",
+      "evidence": "E2",
+      "basis": "phy0: MONITOR in supported iftypes = true"
+    },
+    {
+      "capability": "ManagementFrameTx",
+      "status": "supported",
+      "evidence": "E2",
+      "basis": "phy0: CMD_FRAME = true, action TX on [\"ADHOC\", \"STATION\", \"AP\", \"P2P_CLIENT\", \"P2P_GO\"], offchannel_tx_ok = true"
+    },
+    {
+      "capability": "ManagementFrameRx",
+      "status": "supported",
+      "evidence": "E2",
+      "basis": "phy0: action-frame RX registration on [\"ADHOC\", \"STATION\", \"AP\", \"P2P_CLIENT\", \"P2P_GO\"]"
+    },
+    {
+      "capability": "RemainOnChannel",
+      "status": "supported",
+      "evidence": "E2",
+      "basis": "phy0: CMD_REMAIN_ON_CHANNEL = true, max Some(5000) ms"
+    },
+    {
+      "capability": "ConcurrentInterfaces",
+      "status": "supported",
+      "evidence": "E2",
+      "basis": "phy0: largest interface combination = 4"
+    },
+    {
+      "capability": "RawDataFrameTx",
+      "status": "not_tested",
+      "evidence": "E0",
+      "basis": "needs an opt-in active experiment; this probe is read-only"
+    },
+    {
+      "capability": "RawDataFrameRx",
+      "status": "not_tested",
+      "evidence": "E0",
+      "basis": "needs an opt-in active experiment; this probe is read-only"
+    },
+    {
+      "capability": "TxCompletion",
+      "status": "not_tested",
+      "evidence": "E0",
+      "basis": "needs an opt-in active experiment; this probe is read-only"
+    },
+    {
+      "capability": "TxAcknowledgement",
+      "status": "not_tested",
+      "evidence": "E0",
+      "basis": "needs an opt-in active experiment; this probe is read-only"
+    },
+    {
+      "capability": "ChannelSwitch",
+      "status": "not_tested",
+      "evidence": "E0",
+      "basis": "needs an opt-in active experiment; this probe is read-only"
+    },
+    {
+      "capability": "HardwareTimestamp",
+      "status": "not_tested",
+      "evidence": "E0",
+      "basis": "needs an opt-in active experiment; this probe is read-only"
+    },
+    {
+      "capability": "MoseyDriverCommands",
+      "status": "not_tested",
+      "evidence": "E0",
+      "basis": "driver module not searched (not found or not readable)"
+    }
+  ]
+}

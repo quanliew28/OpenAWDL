@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: openawdl <openawdl@invalid>
+Date: Wed, 9 Dec 2026 04:13:08 +0000
+Subject: [PATCH] DEBUG-ONLY: qcacld p2p ROC: request promiscuous listen
+
+Sets scan_f_promisc_mode (WMI_SCAN_FILTER_PROMISCOUS) on the
+remain-on-channel scan so the firmware may pass action frames from
+foreign BSSIDs (AWDL) to the host. Experiment, not for upstream.
+---
+ .../staging/qcacld-3.0/components/p2p/core/src/wlan_p2p_roc.c   | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/staging/qcacld-3.0/components/p2p/core/src/wlan_p2p_roc.c b/drivers/staging/qcacld-3.0/components/p2p/core/src/wlan_p2p_roc.c
+index c7668842e..7c2c39e92 100644
+--- a/drivers/staging/qcacld-3.0/components/p2p/core/src/wlan_p2p_roc.c
++++ b/drivers/staging/qcacld-3.0/components/p2p/core/src/wlan_p2p_roc.c
+@@ -101,6 +101,8 @@ static QDF_STATUS p2p_scan_start(struct p2p_roc_context *roc_ctx)
+ 	}
+ 
+ 	ucfg_scan_init_default_params(vdev, req);
++	/* OpenAWDL DEBUG-ONLY: ask the firmware not to filter foreign frames. */
++	req->scan_req.scan_f_promisc_mode = true;
+ 
+ 	if (!roc_ctx->duration) {
+ 		roc_ctx->duration = P2P_ROC_DEFAULT_DURATION;

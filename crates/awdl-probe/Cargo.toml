@@ -1,0 +1,18 @@
+[package]
+name = "awdl-probe"
+version = "0.1.0"
+description = "Read-only Wi-Fi capability probe for AWDL feasibility research"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# nl80211 message parsing and the wiphy dump.
+awdl-nl80211 = { path = "../awdl-nl80211" }
+# JSON report output.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints]
+workspace = true

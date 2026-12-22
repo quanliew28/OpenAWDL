@@ -1,0 +1,44 @@
+[package]
+name = "awdl-lab"
+version = "0.1.0"
+description = "Opt-in active nl80211 experiments for AWDL feasibility research (Linux/Android, root)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# nl80211 client and message parsers.
+awdl-nl80211 = { path = "../awdl-nl80211" }
+# mDNS/DNS-SD browsing and resolution on one interface.
+awdl-mdns = { path = "../awdl-mdns" }
+# The AirDrop application protocol, reused by `serve --stdio` (the Android
+# app's privileged backend). Linking it here keeps one implementation.
+awdl-airdrop = { path = "../awdl-airdrop" }
+# The stdio protocol's JSON codec (already in the dependency graph through
+# awdl-nl80211).
+serde_json = "1"
+# The backend's async runtime: the receiver, the stdio loop and signals.
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "rt-multi-thread", "signal", "sync", "time"] }
+# AWDL frames, TLVs and the PSF/MIF schedule (MIT). crates.io has only 0.1.0,
+# whose API differs; pin the reviewed GitHub revision (v0.5.0).
+owly-awdl = { git = "https://github.com/t4t5/owly", rev = "b611c3024924cf9fa20a048dfeaaafd3ce1e39c2" }
+# The `_airdrop._tcp` record shapes, flags and codec (MIT, sans-IO core
+# only: no tokio/rustls). The same revision as `owly-awdl`.
+owly-airdrop = { git = "https://github.com/t4t5/owly", rev = "b611c3024924cf9fa20a048dfeaaafd3ce1e39c2", default-features = false }
+# DNS message parsing and building for the mDNS test tools (MIT).
+simple-dns = "0.13"
+# tcp-bench verifies each transfer; a small, well-known implementation.
+sha2 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+# AF_PACKET sockets, the TAP, and the socket-to-interface bind that
+# `tcp-bench` needs on macOS and Linux/Android.
+libc = "0.2"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# Temporary app roots for the serve protocol tests.
+tempfile = "3"

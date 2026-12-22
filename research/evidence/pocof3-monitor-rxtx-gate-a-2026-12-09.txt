@@ -1,0 +1,34 @@
+# 2026-12-09, Poco F3 booted once (fastboot boot) with kernel/poco-f3/0001 + 0002
+# (CONFIG_QCACLD_AWDL_MON_TX=y). Mac AirDrop window open, ~1 m. MACs cut to the last
+# octet: ..:f0 = Mac awdl0, ..:34 = Poco monitor interface, ..:35 = helper STA vdev
+# and owly-awdl node address, ..:ec = a distant Apple device.
+
+## Run 1: tools/lab/monitor.sh SERIAL 5745 20 node   (RX only; helper vdev created)
+monitor session 20 s on 5745 MHz, node ..:35 tx=false
++0.255s peer up ..:f0 devclass=1 rssi=Some(-24)
+  AWDL from ..:ec: {"mif": 18} rssi=Some(-87) valid=false
+  AWDL from ..:f0: {"mif": 41} rssi=Some(-23) valid=true
+election: master ..:f0 (metric 510, height 1), sync ..:f0
+[   56.45] awdl-mon-tx: helper STA vdev 3 ..:35 on 5745 MHz (pwr 33) for monitor vdev 0
+[   76.56] awdl-mon-tx: helper vdev 3 removed: sent 0 ok 0 ...
+
+## Run 2: node-tx, before the queue fix: AF_PACKET send() OK 1445 times, kernel "sent 0".
+Monitor netdev: carrier 0, TX queues stopped -> frames waited in pfifo_fast.
+Fixed in 0002: WLAN_START_ALL_NETIF_QUEUE_N_CARRIER once the helper vdev is up.
+
+## Run 3 (fixed kernel): tools/lab/monitor.sh SERIAL 5745 60 node-tx
+monitor session 60 s on 5745 MHz, node ..:35 tx=true
++0.671s peer up ..:f0 devclass=1 rssi=Some(-25)
+rx: 511 frames, 2 without radiotap, 0 of our own
+  AWDL from ..:ec: {"mif": 112} rssi=Some(-87) valid=false
+  AWDL from ..:f0: {"data": 2, "mif": 114} rssi=Some(-24) valid=true
+election: master ..:f0 (metric 510, height 1), sync ..:f0
+tx: queued to driver 1449 {"mif": 917, "psf": 532}, errors {}, data frames not sent 19
+[   45.02] awdl-mon-tx: helper STA vdev 3 ..:35 on 5745 MHz (pwr 33) for monitor vdev 0
+[  105.14] awdl-mon-tx: helper vdev 3 removed: sent 1449 ok 1449 no_ack 0 discard 0 other 0 busy 0 failed 0
+After restore: con_mode 0, Android Wi-Fi reconnected, no reboot (uptime continuous).
+
+Mac (/usr/bin/log stream, kernel, "awdl"; seconds from script start, TX from ~+10 s to ~+70 s):
+ +11.3s pppDone[8829] Posted Peer Presence for <POCO ..:35>, uploading 0 packets to stack. Cached peer count 0
+ +77.0s pppDone[8835] Posted Peer Absence for <POCO ..:35>. Cached peer count 0
+ peers: +2 s 0, +7 s 0, +13 s 1 ... +36 s 2 ... (2 until the end)

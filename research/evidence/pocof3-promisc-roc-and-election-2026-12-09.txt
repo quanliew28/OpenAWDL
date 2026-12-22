@@ -1,0 +1,29 @@
+# 2026-12-09, Poco F3 and the developer's Mac (AirDrop window open, ~1 m). MACs cut to the
+# last octet (..:f0 = Mac awdl0, ..:34 = Poco awdl0) or replaced by <POCO>.
+
+## 1. Promiscuous remain-on-channel (debug kernel: 0001 + debug/0002 logging + debug/0003,
+##    which sets scan_f_promisc_mode -> WMI_SCAN_FILTER_PROMISCOUS on the ROC scan)
+awdl-lab listen --ifname awdl0 --freq 5745 --seconds 25 --all-actions
+  roc: 5 requests, errors {}
+  RESULT RX: 0 frames {} from 0 transmitters
+  dmesg: openawdl: p2p_rx#1 frm_type=4 peer=0 roc_vdev=1 freq=5745   (frm_type 4 = probe request)
+         openawdl: to_cfg80211#1 vdev=1 ifindex=24 iftype=2 freq=5745 len=96
+         no mgmt_rx (action frame) lines
+awdl-lab send-psf --ifname awdl0 --freq 5745 --seconds 30
+  sent (kernel accepted): 724 {"mif": 458, "psf": 266}; tx status: ack=723 no_ack=1
+  RESULT RX: 0 frames; dmesg identical (probe requests only)
+=> Same as without the flag: the firmware ignores it for P2P listen.
+
+## 2. Monitor mode cannot transmit (source, not a test)
+qcacld-3.0 core/hdd/src/wlan_hdd_main.c: wlan_mon_drv_ops has no ndo_start_xmit
+("Monitor mode net_device_ops, doesnot Tx").
+
+## 3. Election: patched kernel, awdl-lab send-psf --ifname awdl0 --freq 5745 --seconds 60 --metric 600
+Poco: sent 1447 {"mif": 915, "psf": 532}; election metric overridden to 600 in 2894 TLVs
+      (v1 and v2, master and self metric); tx status: ack=1446 no_ack=1
+Mac (/usr/bin/log stream, kernel, "awdl"), times relative to TX start:
+  +1.3s pppDone[8829] Posted Peer Presence for <POCO>, uploading 0 packets to stack. Cached peer count 0
+ +67.0s pppDone[8835] Posted Peer Absence for <POCO>. Cached peer count 0
+  throughout: runElection: ElectionParamsChanged - Prog (F:1, 0) New P:..:f0 R:..:f0 [... HC:0 RMet:510 ...]
+  (before TX the same lines read "Prog (F:0, 0)"; during TX mostly F:1; meaning unknown)
+=> The Mac kept itself as master (metric 510) and did not adopt the Poco at 600.

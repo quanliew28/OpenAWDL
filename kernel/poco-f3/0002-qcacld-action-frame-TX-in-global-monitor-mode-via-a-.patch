@@ -1,0 +1,1675 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: openawdl <openawdl@invalid>
+Date: Wed, 9 Dec 2026 04:52:38 +0000
+Subject: [PATCH] qcacld: AWDL frame TX in global monitor mode via a helper
+ STA vdev
+
+Experimental, behind CONFIG_QCACLD_AWDL_MON_TX (default n).
+
+In global monitor mode (con_mode=4) the firmware receives every frame on
+the channel but the driver has no TX path, and the firmware rejects
+management TX on a monitor vdev. With this option the monitor interface
+accepts radiotap + 802.11 AWDL frames through AF_PACKET and sends them
+with WMI_MGMT_TX_SEND on a firmware-only STA vdev (created, started on
+the monitor channel, self peer; never brought up). This gives raw receive
+and transmit in one firmware session, which AWDL needs.
+
+- Only AWDL frames from the helper's own MAC are accepted: addr3 the AWDL
+  BSSID, ToDS/FromDS clear, an AWDL (or Block Ack) action frame or a data
+  frame with AWDL's LLC/SNAP header. Data frames carry the WMI tx-params
+  TLV with frame_type=data (fw-api: such frames are raw, on a non-pause
+  TID).
+- Explicit lifecycle (inactive, creating, starting, ready, stopping,
+  deleting, recovery). TX is accepted only when ready. The vdev start
+  response status is checked; waits are abort-aware (SSR).
+- The helper's firmware vdev id is reserved in the psoc objmgr id map.
+- DMA: a sent buffer belongs to the firmware until its completion,
+  matched by slot and generation. Frames not completed at teardown are
+  quarantined, never freed. A failed or timed-out teardown leaves the helper in
+  recovery (id and buffers kept, starts refused) until wma_close().
+- TX only on channels the regulatory state allows (enabled, not DFS, not
+  passive) with a valid regulatory power.
+- The helper vdev is created after the monitor vdev is up on a channel
+  and removed before any channel change and before the monitor vdev is
+  destroyed. ndo_start_xmit validates and queues (bounded, 64); WMI work
+  runs in a work item. Counters are logged on teardown.
+- Addresses: by default (awdl_node_mac_is_monitor=1) the node's on-air
+  MAC is the monitor vdev's own MAC: the started monitor vdev makes the
+  target ACK unicast to it, and the monitor ring still gets a copy. The
+  helper vdev's MAC differs in byte 4 (awdl_vdev_mac_xor, default 1); a
+  helper MAC equal to the monitor vdev's is refused. With
+  awdl_monitor_local_mac=1 (default) the global-monitor adapter is created
+  with a locally administered MAC (0x02 set in byte 0, bit 0 of byte 5
+  flipped) and the dynamic MAC list is re-keyed to it, so no provisioned
+  MAC goes on air and the pool slot is released normally.
+- Helper teardown: vdev stop (started variants only) before peer delete,
+  then vdev delete. A helper that cannot start leaves the channel change
+  in place (RX still works) and the netdev carrier off; the carrier is on
+  only while the helper is active.
+- Never-completed TX buffers are leaked at close, not freed: QCA6390 has
+  no hardware reset in hif_reset_soc() and no DMA fence is established.
+
+The helper-vdev idea comes from the SM8150 injection patch by Loukious
+(github.com/Loukious/android_kernel_xiaomi_sm8150, commit 18c57c6); this
+is a separate, smaller implementation for the qca6390 (LL) driver.
+---
+ .../mlme/vdev_mgr/src/target_if_vdev_mgr_rx_ops.c  |  26 +
+ drivers/staging/qcacld-3.0/Kbuild                  |   6 +
+ drivers/staging/qcacld-3.0/Kconfig                 |  10 +
+ .../qcacld-3.0/core/hdd/inc/wlan_hdd_awdl_mon_tx.h |  39 +
+ .../qcacld-3.0/core/hdd/src/wlan_hdd_awdl_mon_tx.c | 273 +++++++
+ .../qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c    |  13 +
+ .../qcacld-3.0/core/hdd/src/wlan_hdd_main.c        |  29 +-
+ .../mac/src/pe/lim/lim_process_mlm_rsp_messages.c  |   3 +-
+ .../qcacld-3.0/core/wma/inc/wma_awdl_mon_tx.h      |  48 ++
+ .../qcacld-3.0/core/wma/src/wma_awdl_mon_tx.c      | 900 +++++++++++++++++++++
+ .../staging/qcacld-3.0/core/wma/src/wma_dev_if.c   |   3 +
+ drivers/staging/qcacld-3.0/core/wma/src/wma_main.c |   4 +
+ drivers/staging/qcacld-3.0/core/wma/src/wma_mgmt.c |   4 +
+ .../staging/qcacld-3.0/inc/wlan_hdd_awdl_mon_tx.h  |   1 +
+ drivers/staging/qcacld-3.0/inc/wma_awdl_mon_tx.h   |   1 +
+ 15 files changed, 1357 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/staging/qca-wifi-host-cmn/target_if/mlme/vdev_mgr/src/target_if_vdev_mgr_rx_ops.c b/drivers/staging/qca-wifi-host-cmn/target_if/mlme/vdev_mgr/src/target_if_vdev_mgr_rx_ops.c
+index 2edff71..2881de3 100644
+--- a/drivers/staging/qca-wifi-host-cmn/target_if/mlme/vdev_mgr/src/target_if_vdev_mgr_rx_ops.c
++++ b/drivers/staging/qca-wifi-host-cmn/target_if/mlme/vdev_mgr/src/target_if_vdev_mgr_rx_ops.c
+@@ -233,6 +233,18 @@ void target_if_vdev_mgr_rsp_timer_mgmt_cb(void *arg)
+ #define VDEV_RSP_RX_CTX WMI_RX_UMAC_CTX
+ #endif
+ 
++#ifdef QCACLD_AWDL_MON_TX
++/* qcacld wma_awdl_mon_tx.c: consumes responses for its helper vdev. */
++bool wma_awdl_mon_tx_vdev_rsp(uint8_t vdev_id, uint8_t rsp_bit,
++			      int32_t status);
++#else
++static inline bool wma_awdl_mon_tx_vdev_rsp(uint8_t vdev_id, uint8_t rsp_bit,
++					    int32_t status)
++{
++	return false;
++}
++#endif
++
+ static int target_if_vdev_mgr_start_response_handler(ol_scn_t scn,
+ 						     uint8_t *data,
+ 						     uint32_t datalen)
+@@ -275,6 +287,13 @@ static int target_if_vdev_mgr_start_response_handler(ol_scn_t scn,
+ 	}
+ 
+ 	vdev_id = vdev_start_resp.vdev_id;
++	if (wma_awdl_mon_tx_vdev_rsp(vdev_id,
++				     vdev_start_resp.resp_type ==
++					WMI_HOST_VDEV_RESTART_RESP_EVENT ?
++					RESTART_RESPONSE_BIT :
++					START_RESPONSE_BIT,
++				     vdev_start_resp.status))
++		return 0;
+ 	vdev_rsp = rx_ops->psoc_get_vdev_response_timer_info(psoc, vdev_id);
+ 	if (!vdev_rsp) {
+ 		mlme_err("vdev response timer is null VDEV_%d PSOC_%d",
+@@ -353,6 +372,9 @@ static int target_if_vdev_mgr_stop_response_handler(ol_scn_t scn,
+ 		return -EINVAL;
+ 	}
+ 
++	if (wma_awdl_mon_tx_vdev_rsp(vdev_id, STOP_RESPONSE_BIT, 0))
++		return 0;
++
+ 	vdev_rsp = rx_ops->psoc_get_vdev_response_timer_info(psoc, vdev_id);
+ 	if (!vdev_rsp) {
+ 		mlme_err("vdev response timer is null VDEV_%d PSOC_%d",
+@@ -416,6 +438,10 @@ static int target_if_vdev_mgr_delete_response_handler(ol_scn_t scn,
+ 		return -EINVAL;
+ 	}
+ 
++	if (wma_awdl_mon_tx_vdev_rsp(vdev_del_resp.vdev_id,
++				     DELETE_RESPONSE_BIT, 0))
++		return 0;
++
+ 	vdev_rsp = rx_ops->psoc_get_vdev_response_timer_info(psoc,
+ 							 vdev_del_resp.vdev_id);
+ 	if (!vdev_rsp) {
+diff --git a/drivers/staging/qcacld-3.0/Kbuild b/drivers/staging/qcacld-3.0/Kbuild
+index 65afd57..7e506a2 100644
+--- a/drivers/staging/qcacld-3.0/Kbuild
++++ b/drivers/staging/qcacld-3.0/Kbuild
+@@ -2243,6 +2243,11 @@ ifeq ($(CONFIG_WLAN_FEATURE_ACTION_OUI), y)
+ OBJS +=		$(ACTION_OUI_OBJS)
+ endif
+ 
++ifeq ($(CONFIG_QCACLD_AWDL_MON_TX), y)
++OBJS +=		$(HDD_SRC_DIR)/wlan_hdd_awdl_mon_tx.o \
++		$(WMA_SRC_DIR)/wma_awdl_mon_tx.o
++endif
++
+ ifeq ($(CONFIG_WLAN_FEATURE_PKT_CAPTURE), y)
+ OBJS +=		$(PKT_CAPTURE_OBJS)
+ endif
+@@ -2869,6 +2874,7 @@ cppflags-$(CONFIG_MCC_TO_SCC_SWITCH) += -DFEATURE_WLAN_MCC_TO_SCC_SWITCH
+ cppflags-$(CONFIG_FEATURE_WLAN_D0WOW) += -DFEATURE_WLAN_D0WOW
+ 
+ cppflags-$(CONFIG_WLAN_FEATURE_PKT_CAPTURE) += -DWLAN_FEATURE_PKT_CAPTURE
++cppflags-$(CONFIG_QCACLD_AWDL_MON_TX) += -DQCACLD_AWDL_MON_TX
+ 
+ cppflags-$(CONFIG_QCA_WIFI_NAPIER_EMULATION) += -DQCA_WIFI_NAPIER_EMULATION
+ cppflags-$(CONFIG_SHADOW_V2) += -DCONFIG_SHADOW_V2
+diff --git a/drivers/staging/qcacld-3.0/Kconfig b/drivers/staging/qcacld-3.0/Kconfig
+index 421fa32..d276b82 100644
+--- a/drivers/staging/qcacld-3.0/Kconfig
++++ b/drivers/staging/qcacld-3.0/Kconfig
+@@ -17,4 +17,14 @@ config QCA_CLD_WLAN_PROFILE
+ 
+ 	  Profiles are located at drivers/staging/qcacld-3.0/configs.
+ 
++config QCACLD_AWDL_MON_TX
++	bool "OpenAWDL: AWDL frame TX in global monitor mode (experimental)"
++	default n
++	help
++	  Experimental. In global monitor mode (con_mode=4), accept raw
++	  802.11 AWDL action and data frames (radiotap + frame, via
++	  AF_PACKET) on the monitor interface and send them through a
++	  firmware-only helper STA vdev on the monitor channel. Say N
++	  unless testing OpenAWDL.
++
+ endif # QCA_CLD_WLAN
+diff --git a/drivers/staging/qcacld-3.0/core/hdd/inc/wlan_hdd_awdl_mon_tx.h b/drivers/staging/qcacld-3.0/core/hdd/inc/wlan_hdd_awdl_mon_tx.h
+new file mode 100644
+index 0000000..f576908
+--- /dev/null
++++ b/drivers/staging/qcacld-3.0/core/hdd/inc/wlan_hdd_awdl_mon_tx.h
+@@ -0,0 +1,39 @@
++/* SPDX-License-Identifier: ISC */
++/*
++ * Raw 802.11 AWDL frame TX (action and data) on the global-monitor-mode
++ * interface (OpenAWDL experiment): AF_PACKET + radiotap in, WMI management
++ * TX out through a firmware helper STA vdev (see wma_awdl_mon_tx.h).
++ *
++ * The node's on-air MAC is the monitor interface's MAC (default; see
++ * awdl_node_mac_is_monitor). The helper vdev's MAC differs from it in
++ * byte 4 (awdl_vdev_mac_xor).
++ */
++#ifndef WLAN_HDD_AWDL_MON_TX_H
++#define WLAN_HDD_AWDL_MON_TX_H
++
++#ifdef QCACLD_AWDL_MON_TX
++#include <linux/netdevice.h>
++
++struct hdd_adapter;
++
++netdev_tx_t hdd_awdl_mon_xmit(struct sk_buff *skb, struct net_device *dev);
++int hdd_awdl_mon_tx_start(struct hdd_adapter *adapter, uint32_t freq);
++void hdd_awdl_mon_tx_stop(struct hdd_adapter *adapter);
++void hdd_awdl_mon_local_mac(uint8_t *mac);
++#else
++static inline void hdd_awdl_mon_local_mac(uint8_t *mac)
++{
++}
++
++static inline int hdd_awdl_mon_tx_start(struct hdd_adapter *adapter,
++					uint32_t freq)
++{
++	return 0;
++}
++
++static inline void hdd_awdl_mon_tx_stop(struct hdd_adapter *adapter)
++{
++}
++#endif
++
++#endif /* WLAN_HDD_AWDL_MON_TX_H */
+diff --git a/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_awdl_mon_tx.c b/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_awdl_mon_tx.c
+new file mode 100644
+index 0000000..4c66d09
+--- /dev/null
++++ b/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_awdl_mon_tx.c
+@@ -0,0 +1,273 @@
++// SPDX-License-Identifier: ISC
++/*
++ * Raw 802.11 AWDL frame TX on the global-monitor-mode interface (OpenAWDL
++ * experiment). See wlan_hdd_awdl_mon_tx.h.
++ *
++ * ndo_start_xmit runs in atomic context, but WMI vdev management and the
++ * helper's mutex need process context, so accepted frames go through a
++ * bounded queue to a work item.
++ *
++ * Only AWDL frames from the helper's own address are accepted: addr2 is the
++ * helper MAC, addr3 the AWDL BSSID, ToDS/FromDS clear, and either an
++ * action frame (vendor-specific AWDL, or Block Ack) or a data frame with
++ * AWDL's LLC/SNAP header.
++ *
++ * awdl_active and the queue are only changed under the queue's lock, so a
++ * frame is either queued while TX is active (and later sent or purged by
++ * stop) or dropped: stop clears awdl_active under that lock, then
++ * cancel_work_sync() and the purge cannot race a new enqueue.
++ */
++#include <linux/skbuff.h>
++#include <linux/workqueue.h>
++#include <linux/moduleparam.h>
++#include <linux/mutex.h>
++#include <net/ieee80211_radiotap.h>
++#include <asm/unaligned.h>
++#include "wlan_hdd_main.h"
++#include "wlan_hdd_awdl_mon_tx.h"
++#include "wma_awdl_mon_tx.h"
++
++#define AWDL_QUEUE_MAX		64
++#define AWDL_HDR_LEN		24
++#define AWDL_FRAME_MAX		2304
++#define AWDL_FC0_ACTION		0xd0	/* management, action */
++#define AWDL_FC0_DATA		0x08	/* data, no QoS */
++#define AWDL_FC0_QOS_DATA	0x88
++#define AWDL_CAT_BLOCK_ACK	3
++#define AWDL_CAT_VENDOR		127
++
++static const uint8_t awdl_bssid[ETH_ALEN] = {
++	0x00, 0x25, 0x00, 0xff, 0x94, 0x73 };
++static const uint8_t awdl_action_hdr[] = {
++	AWDL_CAT_VENDOR, 0x00, 0x17, 0xf2, 0x08 };
++static const uint8_t awdl_llc_snap[] = {
++	0xaa, 0xaa, 0x03, 0x00, 0x17, 0xf2, 0x08, 0x00 };
++
++static void hdd_awdl_mon_tx_work(struct work_struct *work);
++
++static struct sk_buff_head awdl_queue = {
++	.next = (struct sk_buff *)&awdl_queue,
++	.prev = (struct sk_buff *)&awdl_queue,
++	.qlen = 0,
++	.lock = __SPIN_LOCK_UNLOCKED(awdl_queue.lock),
++};
++static DECLARE_WORK(awdl_work, hdd_awdl_mon_tx_work);
++/* Serialises start and stop, so a stop cannot fall between the helper's
++ * creation and awdl_active being set.
++ */
++static DEFINE_MUTEX(awdl_ctl);
++/* Guarded by awdl_queue.lock. */
++static bool awdl_active;
++static uint8_t awdl_mac[ETH_ALEN];
++
++static struct {
++	atomic_t accepted, invalid, overflow, inactive, linearize, failed;
++} awdl_cnt;
++
++static void hdd_awdl_mon_tx_work(struct work_struct *work)
++{
++	struct sk_buff *skb;
++	int ret;
++
++	while ((skb = skb_dequeue(&awdl_queue))) {
++		/* cb[0]: 1 for a data frame (set by xmit). */
++		ret = wma_awdl_mon_tx_send(skb->data, skb->len, skb->cb[0]);
++		if (ret) {
++			atomic_inc(&awdl_cnt.failed);
++			if (skb->dev)
++				skb->dev->stats.tx_errors++;
++			pr_err_ratelimited("awdl-mon-tx: send failed: %d\n",
++					   ret);
++			kfree_skb(skb);
++		} else {
++			consume_skb(skb);
++		}
++	}
++}
++
++/* 1 for a data frame, 0 for an action frame, -1 if not an AWDL frame. */
++static int awdl_classify(const uint8_t *f, unsigned int len)
++{
++	const uint8_t *body = f + AWDL_HDR_LEN;
++	unsigned int blen = len - AWDL_HDR_LEN;
++
++	if (len <= AWDL_HDR_LEN || len > AWDL_FRAME_MAX)
++		return -1;
++	if ((f[1] & 0x03) ||	/* ToDS/FromDS */
++	    !ether_addr_equal(f + 10, awdl_mac) ||
++	    !ether_addr_equal(f + 16, awdl_bssid))
++		return -1;
++	switch (f[0]) {
++	case AWDL_FC0_ACTION:
++		if (blen >= sizeof(awdl_action_hdr) &&
++		    !memcmp(body, awdl_action_hdr, sizeof(awdl_action_hdr)))
++			return 0;
++		if (body[0] == AWDL_CAT_BLOCK_ACK)
++			return 0;
++		return -1;
++	case AWDL_FC0_QOS_DATA:
++		body += 2;	/* QoS control */
++		if (blen < 2)
++			return -1;
++		blen -= 2;
++		/* fall through */
++	case AWDL_FC0_DATA:
++		if (blen >= sizeof(awdl_llc_snap) &&
++		    !memcmp(body, awdl_llc_snap, sizeof(awdl_llc_snap)))
++			return 1;
++		return -1;
++	default:
++		return -1;
++	}
++}
++
++netdev_tx_t hdd_awdl_mon_xmit(struct sk_buff *skb, struct net_device *dev)
++{
++	struct ieee80211_radiotap_header *rt;
++	unsigned long flags;
++	u16 rt_len;
++	int kind;
++
++	if (skb_linearize(skb)) {
++		atomic_inc(&awdl_cnt.linearize);
++		goto drop;
++	}
++	if (skb->len < sizeof(*rt))
++		goto invalid;
++	rt = (struct ieee80211_radiotap_header *)skb->data;
++	rt_len = get_unaligned_le16(&rt->it_len);
++	if (rt->it_version || rt_len < sizeof(*rt) || rt_len > skb->len)
++		goto invalid;
++	skb_pull(skb, rt_len);
++
++	spin_lock_irqsave(&awdl_queue.lock, flags);
++	if (!awdl_active) {
++		spin_unlock_irqrestore(&awdl_queue.lock, flags);
++		atomic_inc(&awdl_cnt.inactive);
++		goto drop;
++	}
++	kind = awdl_classify(skb->data, skb->len);
++	if (kind < 0) {
++		spin_unlock_irqrestore(&awdl_queue.lock, flags);
++		goto invalid;
++	}
++	if (skb_queue_len(&awdl_queue) >= AWDL_QUEUE_MAX) {
++		spin_unlock_irqrestore(&awdl_queue.lock, flags);
++		atomic_inc(&awdl_cnt.overflow);
++		goto drop;
++	}
++	skb->cb[0] = kind;
++	skb->dev = dev;
++	__skb_queue_tail(&awdl_queue, skb);
++	schedule_work(&awdl_work);
++	spin_unlock_irqrestore(&awdl_queue.lock, flags);
++	atomic_inc(&awdl_cnt.accepted);
++	return NETDEV_TX_OK;
++
++invalid:
++	atomic_inc(&awdl_cnt.invalid);
++drop:
++	dev->stats.tx_dropped++;
++	kfree_skb(skb);
++	return NETDEV_TX_OK;
++}
++
++/*
++ * 1 (default): the node uses the monitor interface's own MAC on air. The
++ * monitor vdev is started, and the target ACKs unicast to its MAC while
++ * the monitor ring still gets a copy (measured on QCA6390 against a Mac:
++ * peer TX success 136/137, ICMPv6 99/99). awdl_monitor_local_mac (default 1)
++ * makes that MAC locally administered, so no provisioned MAC goes on air. 0: the monitor MAC, locally
++ * administered, last bit flipped; nothing ACKs it. Read at each helper
++ * start; awdl-lab reads this parameter too.
++ */
++static int awdl_node_mac_is_monitor = 1;
++module_param(awdl_node_mac_is_monitor, int, 0644);
++
++static void awdl_stop_locked(struct hdd_adapter *adapter);
++
++/*
++ * 1 (default): the global-monitor interface (and so its vdev and the AWDL
++ * node's on-air address) gets a locally administered MAC derived from the
++ * provisioned one: 0x02 set in byte 0, bit 0 of byte 5 flipped. Read when
++ * the monitor adapter is created (con_mode 4).
++ */
++static int awdl_monitor_local_mac = 1;
++module_param(awdl_monitor_local_mac, int, 0644);
++
++void hdd_awdl_mon_local_mac(uint8_t *mac)
++{
++	if (!READ_ONCE(awdl_monitor_local_mac) || (mac[0] & 0x02))
++		return;
++	mac[0] |= 0x02;
++	mac[5] ^= 0x01;
++}
++
++int hdd_awdl_mon_tx_start(struct hdd_adapter *adapter, uint32_t freq)
++{
++	uint8_t mac[QDF_MAC_ADDR_SIZE];
++	unsigned long flags;
++	int ret;
++
++	mutex_lock(&awdl_ctl);
++	awdl_stop_locked(adapter);
++
++	qdf_mem_copy(mac, adapter->mac_addr.bytes, QDF_MAC_ADDR_SIZE);
++	if (!awdl_node_mac_is_monitor) {
++		mac[0] |= 0x02;
++		mac[5] ^= 0x01;
++	}
++	ret = wma_awdl_mon_tx_start(adapter->vdev_id, freq, mac);
++	if (ret)
++		goto out;
++
++	memset(&awdl_cnt, 0, sizeof(awdl_cnt));
++	spin_lock_irqsave(&awdl_queue.lock, flags);
++	ether_addr_copy(awdl_mac, mac);
++	awdl_active = true;
++	spin_unlock_irqrestore(&awdl_queue.lock, flags);
++	/* Monitor mode keeps the queues stopped: nothing would reach
++	 * ndo_start_xmit and frames would wait in the qdisc.
++	 */
++	wlan_hdd_netif_queue_control(adapter,
++				     WLAN_START_ALL_NETIF_QUEUE_N_CARRIER,
++				     WLAN_CONTROL_PATH);
++out:
++	mutex_unlock(&awdl_ctl);
++	return ret;
++}
++
++void hdd_awdl_mon_tx_stop(struct hdd_adapter *adapter)
++{
++	mutex_lock(&awdl_ctl);
++	awdl_stop_locked(adapter);
++	mutex_unlock(&awdl_ctl);
++}
++
++static void awdl_stop_locked(struct hdd_adapter *adapter)
++{
++	unsigned long flags;
++	bool was;
++
++	spin_lock_irqsave(&awdl_queue.lock, flags);
++	was = awdl_active;
++	awdl_active = false;
++	spin_unlock_irqrestore(&awdl_queue.lock, flags);
++
++	if (was)
++		wlan_hdd_netif_queue_control(adapter,
++					     WLAN_STOP_ALL_NETIF_QUEUE_N_CARRIER,
++					     WLAN_CONTROL_PATH);
++	/* No new work can be queued now; finish or cancel what is. */
++	cancel_work_sync(&awdl_work);
++	skb_queue_purge(&awdl_queue);
++	wma_awdl_mon_tx_stop();
++	if (was)
++		pr_info("awdl-mon-tx: netdev: accepted %d invalid %d overflow %d inactive %d linearize %d send_failed %d\n",
++			atomic_read(&awdl_cnt.accepted),
++			atomic_read(&awdl_cnt.invalid),
++			atomic_read(&awdl_cnt.overflow),
++			atomic_read(&awdl_cnt.inactive),
++			atomic_read(&awdl_cnt.linearize),
++			atomic_read(&awdl_cnt.failed));
++}
+diff --git a/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c b/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c
+index 2614589..4372e99 100644
+--- a/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c
++++ b/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c
+@@ -44,6 +44,7 @@
+ #include "sme_power_save_api.h"
+ #include "wlan_hdd_p2p.h"
+ #include "wlan_hdd_cfg80211.h"
++#include "wlan_hdd_awdl_mon_tx.h"
+ #include "wlan_hdd_hostapd.h"
+ #include "wlan_hdd_softap_tx_rx.h"
+ #include "wlan_hdd_main.h"
+@@ -23920,6 +23921,9 @@ static int __wlan_hdd_cfg80211_set_mon_ch(struct wiphy *wiphy,
+ 		return -EBUSY;
+ 	}
+ 
++	/* The helper STA vdev must not outlive the old monitor channel. */
++	hdd_awdl_mon_tx_stop(adapter);
++
+ 	status = qdf_event_reset(&adapter->qdf_monitor_mode_vdev_up_event);
+ 	if (QDF_IS_STATUS_ERROR(status)) {
+ 		hdd_err_rl("failed to reinit monitor mode vdev up event");
+@@ -23961,6 +23965,15 @@ static int __wlan_hdd_cfg80211_set_mon_ch(struct wiphy *wiphy,
+ 		return qdf_status_to_os_return(status);
+ 	}
+ 
++	/* The channel change is committed (and valid for RX) even if AWDL
++	 * TX cannot come up, e.g. on a DFS channel. The netdev carrier is
++	 * on only while the helper is active: userspace checks it.
++	 */
++	ret = hdd_awdl_mon_tx_start(adapter, chandef->chan->center_freq);
++	if (ret)
++		hdd_err("awdl-mon-tx: helper unavailable on %u MHz: %d (carrier off)",
++			chandef->chan->center_freq, ret);
++
+ 	hdd_exit();
+ 
+ 	return 0;
+diff --git a/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_main.c b/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_main.c
+index 627ea45..33aafbe 100644
+--- a/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_main.c
++++ b/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_main.c
+@@ -114,6 +114,7 @@
+ #include <wlan_hdd_ipa.h>
+ #include "hif.h"
+ #include "wma.h"
++#include "wlan_hdd_awdl_mon_tx.h"
+ #include "wlan_policy_mgr_api.h"
+ #include "wlan_hdd_tsf.h"
+ #include "bmi.h"
+@@ -4863,6 +4864,9 @@ static const struct net_device_ops wlan_mon_drv_ops = {
+ 	.ndo_open = hdd_mon_open,
+ 	.ndo_stop = hdd_stop,
+ 	.ndo_get_stats = hdd_get_stats,
++#ifdef QCACLD_AWDL_MON_TX
++	.ndo_start_xmit = hdd_awdl_mon_xmit,
++#endif
+ };
+ 
+ #ifdef WLAN_FEATURE_TSF_PTP
+@@ -5158,6 +5162,10 @@ int hdd_vdev_destroy(struct hdd_adapter *adapter)
+ 		return -EINVAL;
+ 	}
+ 
++	/* The helper STA vdev must go before the monitor vdev. */
++	if (adapter->device_mode == QDF_MONITOR_MODE)
++		hdd_awdl_mon_tx_stop(adapter);
++
+ 	hdd_ctx = WLAN_HDD_GET_CTX(adapter);
+ 
+ 	/*
+@@ -7894,6 +7902,9 @@ int wlan_hdd_set_mon_chan(struct hdd_adapter *adapter, qdf_freq_t freq,
+ 		return -EBUSY;
+ 	}
+ 
++	/* The helper STA vdev must not outlive the old monitor channel. */
++	hdd_awdl_mon_tx_stop(adapter);
++
+ 	status = qdf_event_reset(&adapter->qdf_monitor_mode_vdev_up_event);
+ 	if (QDF_IS_STATUS_ERROR(status)) {
+ 		hdd_err_rl("failed to reinit monitor mode vdev up event");
+@@ -7934,6 +7945,8 @@ int wlan_hdd_set_mon_chan(struct hdd_adapter *adapter, qdf_freq_t freq,
+ 				  status);
+ 
+ 		adapter->monitor_mode_vdev_up_in_progress = false;
++	} else {
++		hdd_awdl_mon_tx_start(adapter, freq);
+ 	}
+ 
+ 	return qdf_status_to_os_return(status);
+@@ -14276,18 +14289,30 @@ hdd_open_adapters_for_monitor_mode(struct hdd_context *hdd_ctx)
+ {
+ 	QDF_STATUS status;
+ 	uint8_t *mac_addr;
++	struct qdf_mac_addr pool_mac, use_mac;
+ 
+ 	mac_addr = wlan_hdd_get_intf_addr(hdd_ctx, QDF_MONITOR_MODE);
+ 	if (!mac_addr)
+ 		return QDF_STATUS_E_INVAL;
+ 
++	/* OpenAWDL: the monitor vdev's MAC is the AWDL node's on-air
++	 * address. Create it locally administered from the start (every
++	 * monitor vdev is created from adapter->mac_addr), and re-key the
++	 * dynamic MAC list so the pool slot is released by this address.
++	 */
++	qdf_mem_copy(pool_mac.bytes, mac_addr, QDF_MAC_ADDR_SIZE);
++	use_mac = pool_mac;
++	hdd_awdl_mon_local_mac(use_mac.bytes);
++
+ 	status = hdd_open_adapter_no_trans(hdd_ctx, QDF_MONITOR_MODE,
+-					   "wlan%d", mac_addr);
++					   "wlan%d", use_mac.bytes);
+ 
+ 	if (QDF_IS_STATUS_ERROR(status)) {
+-		wlan_hdd_release_intf_addr(hdd_ctx, mac_addr);
++		wlan_hdd_release_intf_addr(hdd_ctx, pool_mac.bytes);
+ 		return status;
+ 	}
++	if (qdf_mem_cmp(use_mac.bytes, pool_mac.bytes, QDF_MAC_ADDR_SIZE))
++		hdd_update_dynamic_mac(hdd_ctx, &pool_mac, &use_mac);
+ 
+ 	return QDF_STATUS_SUCCESS;
+ }
+diff --git a/drivers/staging/qcacld-3.0/core/mac/src/pe/lim/lim_process_mlm_rsp_messages.c b/drivers/staging/qcacld-3.0/core/mac/src/pe/lim/lim_process_mlm_rsp_messages.c
+index 7621d0a..ff88a73 100644
+--- a/drivers/staging/qcacld-3.0/core/mac/src/pe/lim/lim_process_mlm_rsp_messages.c
++++ b/drivers/staging/qcacld-3.0/core/mac/src/pe/lim/lim_process_mlm_rsp_messages.c
+@@ -2859,7 +2859,8 @@ static void lim_handle_mon_switch_channel_rsp(struct pe_session *session,
+ 		return;
+ 
+ 	if (QDF_IS_STATUS_ERROR(status)) {
+-		pe_err("Set channel failed for monitor mode");
++		pe_err("Set channel failed for monitor mode: vdev %d status %d",
++		       session->vdev_id, status);
+ 		wlan_vdev_mlme_sm_deliver_evt(session->vdev,
+ 					      WLAN_VDEV_SM_EV_START_REQ_FAIL,
+ 					      0, NULL);
+diff --git a/drivers/staging/qcacld-3.0/core/wma/inc/wma_awdl_mon_tx.h b/drivers/staging/qcacld-3.0/core/wma/inc/wma_awdl_mon_tx.h
+new file mode 100644
+index 0000000..cdd7f37
+--- /dev/null
++++ b/drivers/staging/qcacld-3.0/core/wma/inc/wma_awdl_mon_tx.h
+@@ -0,0 +1,48 @@
++/* SPDX-License-Identifier: ISC */
++/*
++ * Management- and data-frame TX while in global monitor mode (OpenAWDL
++ * experiment).
++ *
++ * The firmware refuses management TX on a monitor vdev, so a firmware-only
++ * STA vdev ("helper") is started on the monitor channel and frames are sent
++ * on it with WMI_MGMT_TX_SEND; data frames carry the tx-params TLV with
++ * frame_type data. The helper has no host objmgr vdev: its firmware vdev id
++ * is reserved in the psoc id map, and its WMI responses are tapped here
++ * before the generic handlers would drop them. Lifecycle and DMA ownership
++ * rules: wma_awdl_mon_tx.c.
++ * Idea from Loukious' SM8150 injection patch (android_kernel_xiaomi_sm8150,
++ * commit 18c57c6); this is an independent, smaller implementation.
++ */
++#ifndef WMA_AWDL_MON_TX_H
++#define WMA_AWDL_MON_TX_H
++
++#include <qdf_types.h>
++
++#ifdef QCACLD_AWDL_MON_TX
++int wma_awdl_mon_tx_start(uint8_t mon_vdev_id, uint32_t freq,
++			  const uint8_t *mac);
++void wma_awdl_mon_tx_stop(void);
++int wma_awdl_mon_tx_send(const uint8_t *frame, uint16_t len, bool data);
++bool wma_awdl_mon_tx_completion(uint32_t desc_id, uint32_t status);
++bool wma_awdl_mon_tx_vdev_rsp(uint8_t vdev_id, uint8_t rsp_bit,
++			      int32_t status);
++bool wma_awdl_mon_tx_peer_delete_rsp(uint8_t vdev_id);
++void wma_awdl_mon_tx_release(void);
++#else
++static inline bool wma_awdl_mon_tx_completion(uint32_t desc_id,
++					      uint32_t status)
++{
++	return false;
++}
++
++static inline bool wma_awdl_mon_tx_peer_delete_rsp(uint8_t vdev_id)
++{
++	return false;
++}
++
++static inline void wma_awdl_mon_tx_release(void)
++{
++}
++#endif
++
++#endif /* WMA_AWDL_MON_TX_H */
+diff --git a/drivers/staging/qcacld-3.0/core/wma/src/wma_awdl_mon_tx.c b/drivers/staging/qcacld-3.0/core/wma/src/wma_awdl_mon_tx.c
+new file mode 100644
+index 0000000..f37e10e
+--- /dev/null
++++ b/drivers/staging/qcacld-3.0/core/wma/src/wma_awdl_mon_tx.c
+@@ -0,0 +1,900 @@
++// SPDX-License-Identifier: ISC
++/*
++ * Management- and data-frame TX while in global monitor mode (OpenAWDL
++ * experiment). See wma_awdl_mon_tx.h.
++ *
++ * Lifecycle (awdl.state). Each state says what the host owns:
++ *
++ *   INACTIVE  no helper vdev in firmware, no vdev id reserved.
++ *   CREATING  vdev id reserved in objmgr; WMI_VDEV_CREATE sent.
++ *   STARTING  WMI_VDEV_START sent; waiting for a successful start response.
++ *   READY     started, self peer created: the only state that accepts TX.
++ *   STOPPING  no new TX; in-flight frames drained; peer delete, vdev stop.
++ *   DELETING  WMI_VDEV_DELETE sent; waiting for its response.
++ *   RECOVERY  firmware state unknown (a command or response failed, or the
++ *             firmware is down): the vdev id stays reserved, in-flight
++ *             buffers stay quarantined, and starts are refused, until
++ *             wma_awdl_mon_tx_release() runs from wma_close().
++ *
++ * DMA ownership. send_mgmt_cmd_tlv() DMA-maps the frame (LL targets read
++ * all but the first 64 bytes from host memory). From a successful
++ * wmi_mgmt_unified_cmd_send() the buffer belongs to the firmware until
++ * either (a) its TX completion event, matched by slot *and* generation, or
++ * (b) wma_awdl_mon_tx_release(), called from wma_close(): that runs after
++ * cds_post_disable() has reset the target (hif_reset_soc), the point at
++ * which the driver itself frees its own pending management frames
++ * (dispatcher_pdev_close). Nothing else unmaps or frees a sent buffer: a
++ * vdev stop/delete response is not taken as proof that DMA is over, and
++ * frames still outstanding at teardown are left quarantined in their slots.
++ * Quarantine is bounded by AWDL_SLOTS; a slot is reusable only after (a)
++ * or (b). This trades liveness for safety on purpose: if completions never
++ * come, TX runs out of slots (-EBUSY) and RECOVERY refuses restarts, until
++ * the next driver stop (every con_mode change) resets the target.
++ *
++ * Descriptor ids are AWDL_DESC_BASE | gen << 6 | slot (< 0x8000: the host
++ * field is 16 bits, the firmware echoes the value). The generation
++ * advances on each use of a slot, so a stale or duplicate completion
++ * cannot release a newer frame's buffer.
++ *
++ * Locking: awdl.lock (mutex, process context) serialises start, stop and
++ * send. awdl.slot_lock (spinlock, BH) guards state, the slot table,
++ * awaited responses and counters, which the WMI event handlers also touch.
++ * Order: lock, then slot_lock; the psoc objmgr lock is taken under lock
++ * only, never under slot_lock.
++ */
++#include "wma.h"
++#include "wma_awdl_mon_tx.h"
++#include <target_if.h>
++#include <wlan_vdev_mgr_tgt_if_rx_defs.h>
++#include <wlan_reg_services_api.h>
++#include <reg_services_public_struct.h>
++#include <wlan_objmgr_psoc_obj.h>
++#include <linux/moduleparam.h>
++#include <linux/mutex.h>
++#include <linux/wait.h>
++
++/*
++ * Experiment knob (OpenAWDL): how the helper is started.
++ * 2 (default): no WMI_VDEV_START; frames carry the channel in
++ *    WMI_MGMT_TX_SEND. QCA6390 firmware answers the start of a second vdev
++ *    beside the monitor vdev with status 0xffffffff (observed with 11a and
++ *    11ax HE20 alike), and Gate A's helper, which ignored that status,
++ *    was never started either.
++ * 0: WMI_VDEV_START as 11a; 1: as 11ax HE20, like the monitor vdev.
++ * Read at each helper start: /sys/module/wlan/parameters/awdl_start_variant.
++ */
++static int awdl_start_variant = 2;
++module_param(awdl_start_variant, int, 0644);
++
++/*
++ * XOR applied to byte 4 of the helper vdev's own MAC (and its self peer),
++ * so the firmware does not own the address the AWDL node uses on air.
++ * On QCA6390, frames to an address a vdev owns never reach the monitor
++ * ring (hardware-verified: with 0 no peer unicast to the node was seen;
++ * with 1 its ICMPv6 replies were). The firmware does not ACK them either
++ * way (the helper is never started). 1 (default); 0: the same address.
++ */
++static int awdl_vdev_mac_xor = 1;
++module_param(awdl_vdev_mac_xor, int, 0644);
++
++#define AWDL_SLOTS		64
++#define AWDL_SLOT_BITS		6
++#define AWDL_GEN_MASK		0xff
++#define AWDL_DESC_BASE		0x4000	/* above MGMT_DESC_POOL_MAX (64) */
++#define AWDL_DESC_END		0x8000
++#define AWDL_RSP_TIMEOUT_MS	1000
++#define AWDL_DRAIN_TIMEOUT_MS	1000
++/* Not a vdev manager response bit: the peer delete response. */
++#define AWDL_PEER_DELETE_BIT	16
++
++enum awdl_state {
++	AWDL_INACTIVE,
++	AWDL_CREATING,
++	AWDL_STARTING,
++	AWDL_READY,
++	AWDL_STOPPING,
++	AWDL_DELETING,
++	AWDL_RECOVERY,
++};
++
++static const char *const awdl_state_name[] = {
++	"inactive", "creating", "starting", "ready", "stopping", "deleting",
++	"recovery",
++};
++
++struct awdl_slot {
++	qdf_nbuf_t buf;
++	uint8_t gen;
++};
++
++struct awdl_stats {
++	uint32_t sent_mgmt, sent_data;
++	uint32_t ok, no_ack, discard, other;
++	uint32_t stale, busy, nomem, submit_failed, not_ready, reg_blocked;
++	uint32_t lifecycle_failed;
++};
++
++static struct {
++	struct mutex lock;
++	qdf_spinlock_t slot_lock;
++	qdf_event_t rsp_event;
++	wait_queue_head_t drained;
++	bool inited;
++
++	enum awdl_state state;
++	bool started;		/* WMI_VDEV_START succeeded (READY only) */
++	uint8_t vdev_id;
++	uint32_t freq;
++	uint8_t mac[QDF_MAC_ADDR_SIZE];
++
++	int awaited;		/* response bit, or -1 */
++	int32_t rsp_status;	/* status of the awaited response */
++
++	struct awdl_slot slot[AWDL_SLOTS];
++	uint32_t next_slot;
++	uint32_t outstanding;	/* slots holding a buffer the firmware owns */
++
++	struct awdl_stats st;
++} awdl = {
++	.lock = __MUTEX_INITIALIZER(awdl.lock),
++	.awaited = -1,
++};
++
++static void awdl_init_once(void)
++{
++	/* Called with awdl.lock held. */
++	if (awdl.inited)
++		return;
++	qdf_spinlock_create(&awdl.slot_lock);
++	qdf_event_create(&awdl.rsp_event);
++	init_waitqueue_head(&awdl.drained);
++	/* Pairs with smp_load_acquire() in the event callbacks. */
++	smp_store_release(&awdl.inited, true);
++}
++
++static bool awdl_fw_unavailable(void)
++{
++	return cds_is_driver_recovering() || cds_is_fw_down() ||
++	       cds_is_driver_in_bad_state() || !cds_is_target_ready();
++}
++
++static void awdl_set_state(enum awdl_state s)
++{
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	awdl.state = s;
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++}
++
++/* Enter RECOVERY: keep the vdev id and every in-flight buffer. */
++static void awdl_enter_recovery(const char *why)
++{
++	enum awdl_state was;
++	uint32_t outstanding;
++
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	was = awdl.state;
++	outstanding = awdl.outstanding;
++	awdl.state = AWDL_RECOVERY;
++	awdl.awaited = -1;
++	awdl.st.lifecycle_failed++;
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++	pr_err("awdl-mon-tx: vdev %u: %s in state %s; recovery required, %u buffers quarantined\n",
++	       awdl.vdev_id, why, awdl_state_name[was], outstanding);
++}
++
++/* --- firmware vdev id reservation ------------------------------------- */
++
++/*
++ * The helper has no objmgr vdev, so its firmware id is reserved directly in
++ * the psoc's id map under the psoc lock: wlan_objmgr_psoc_vdev_attach()
++ * then skips it. Only ids below the firmware's num_vdevs are usable.
++ */
++static bool awdl_reserve_vdev_id(tp_wma_handle wma, uint8_t mon_vdev_id,
++				 uint8_t *out)
++{
++	struct wlan_objmgr_psoc *psoc = wma->psoc;
++	struct target_psoc_info *tgt = wlan_psoc_get_tgt_if_handle(psoc);
++	target_resource_config *cfg = tgt ? target_psoc_get_wlan_res_cfg(tgt) :
++					    NULL;
++	struct wlan_objmgr_psoc_objmgr *om;
++	int max = cfg ? (int)cfg->num_vdevs : 0;
++	bool found = false;
++	int i;
++
++	if (!psoc)
++		return false;
++	if (max > wma->max_bssid)
++		max = wma->max_bssid;
++
++	wlan_psoc_obj_lock(psoc);
++	om = &psoc->soc_objmgr;
++	if (max > om->max_vdev_count)
++		max = om->max_vdev_count;
++	for (i = max - 1; i >= 0; i--) {
++		uint32_t bit = 1u << (i % 32);
++
++		if (i == mon_vdev_id || (om->wlan_vdev_id_map[i / 32] & bit) ||
++		    om->wlan_vdev_list[i] || wma->interfaces[i].vdev)
++			continue;
++		om->wlan_vdev_id_map[i / 32] |= bit;
++		*out = i;
++		found = true;
++		break;
++	}
++	wlan_psoc_obj_unlock(psoc);
++	return found;
++}
++
++static void awdl_release_vdev_id(tp_wma_handle wma, uint8_t id)
++{
++	struct wlan_objmgr_psoc *psoc = wma ? wma->psoc : NULL;
++
++	if (!psoc)
++		return;
++	wlan_psoc_obj_lock(psoc);
++	psoc->soc_objmgr.wlan_vdev_id_map[id / 32] &= ~(1u << (id % 32));
++	wlan_psoc_obj_unlock(psoc);
++}
++
++/* --- firmware responses ---------------------------------------------- */
++
++static void awdl_expect(int bit)
++{
++	qdf_event_reset(&awdl.rsp_event);
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	awdl.awaited = bit;
++	awdl.rsp_status = 0;
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++}
++
++/*
++ * Waits for the awaited response. 0 on a successful response; -EIO if the
++ * firmware reported a failure; -ETIMEDOUT or -ECANCELED (wait aborted by
++ * recovery) otherwise. Caller holds awdl.lock.
++ */
++static int awdl_wait(int bit)
++{
++	QDF_STATUS qs;
++	int32_t status;
++
++	qs = qdf_wait_for_event_completion(&awdl.rsp_event,
++					   AWDL_RSP_TIMEOUT_MS);
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	awdl.awaited = -1;
++	status = awdl.rsp_status;
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++
++	if (qs == QDF_STATUS_E_TIMEOUT) {
++		pr_err("awdl-mon-tx: vdev %u: no response %d\n",
++		       awdl.vdev_id, bit);
++		return -ETIMEDOUT;
++	}
++	if (QDF_IS_STATUS_ERROR(qs)) {
++		pr_err("awdl-mon-tx: vdev %u: wait for response %d aborted: %d\n",
++		       awdl.vdev_id, bit, qs);
++		return -ECANCELED;
++	}
++	if (status) {
++		pr_err("awdl-mon-tx: vdev %u: response %d status %d\n",
++		       awdl.vdev_id, bit, status);
++		return -EIO;
++	}
++	return 0;
++}
++
++/* Sends a command and waits for its response: 0, or a negative errno. */
++#define AWDL_CMD(bit, send) ({						\
++	int __r;							\
++	awdl_expect(bit);						\
++	if (QDF_IS_STATUS_ERROR(send)) {				\
++		qdf_spin_lock_bh(&awdl.slot_lock);			\
++		awdl.awaited = -1;					\
++		qdf_spin_unlock_bh(&awdl.slot_lock);			\
++		__r = -ECOMM;						\
++	} else {							\
++		__r = awdl_wait(bit);					\
++	}								\
++	__r;								\
++})
++
++static bool awdl_rsp(uint8_t vdev_id, int bit, int32_t status)
++{
++	bool mine, unexpected = false;
++	int awaited = -1;
++	enum awdl_state state = AWDL_INACTIVE;
++
++	if (!smp_load_acquire(&awdl.inited))
++		return false;
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	/* Every response for the reserved id is ours: no host object exists
++	 * for it, and the generic handlers would reject it.
++	 */
++	mine = awdl.state != AWDL_INACTIVE && vdev_id == awdl.vdev_id;
++	if (mine) {
++		if (awdl.awaited == bit) {
++			awdl.rsp_status = status;
++			awdl.awaited = -1;
++			qdf_event_set(&awdl.rsp_event);
++		} else {
++			unexpected = true;
++			awaited = awdl.awaited;
++			state = awdl.state;
++		}
++	}
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++	if (unexpected)
++		pr_err_ratelimited("awdl-mon-tx: vdev %u: unexpected response %d (status %d, awaiting %d, state %s)\n",
++				   vdev_id, bit, status, awaited,
++				   awdl_state_name[state]);
++	return mine;
++}
++
++bool wma_awdl_mon_tx_vdev_rsp(uint8_t vdev_id, uint8_t rsp_bit,
++			      int32_t status)
++{
++	return awdl_rsp(vdev_id, rsp_bit, status);
++}
++
++bool wma_awdl_mon_tx_peer_delete_rsp(uint8_t vdev_id)
++{
++	return awdl_rsp(vdev_id, AWDL_PEER_DELETE_BIT, 0);
++}
++
++/* --- in-flight buffers ----------------------------------------------- */
++
++static void awdl_unmap_free(qdf_nbuf_t buf)
++{
++	qdf_device_t qdf_ctx = cds_get_context(QDF_MODULE_ID_QDF_DEVICE);
++
++	if (qdf_ctx)
++		qdf_nbuf_unmap_single(qdf_ctx, buf, QDF_DMA_TO_DEVICE);
++	qdf_nbuf_free(buf);
++}
++
++/* Waits for the firmware to complete every frame sent; true if it did. */
++static bool awdl_drain(void)
++{
++	long left;
++
++	left = wait_event_timeout(awdl.drained,
++				  !READ_ONCE(awdl.outstanding) ||
++				  awdl_fw_unavailable(),
++				  msecs_to_jiffies(AWDL_DRAIN_TIMEOUT_MS));
++	return left > 0 && !READ_ONCE(awdl.outstanding);
++}
++
++bool wma_awdl_mon_tx_completion(uint32_t desc_id, uint32_t status)
++{
++	qdf_nbuf_t buf = NULL;
++	uint32_t slot, gen;
++
++	if (desc_id < AWDL_DESC_BASE || desc_id >= AWDL_DESC_END)
++		return false;
++	if (!smp_load_acquire(&awdl.inited))
++		return true;
++	slot = desc_id & (AWDL_SLOTS - 1);
++	gen = (desc_id >> AWDL_SLOT_BITS) & AWDL_GEN_MASK;
++
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	if (awdl.slot[slot].buf && awdl.slot[slot].gen == gen) {
++		buf = awdl.slot[slot].buf;
++		awdl.slot[slot].buf = NULL;
++		awdl.outstanding--;
++		switch (status) {
++		case WMI_MGMT_TX_COMP_TYPE_COMPLETE_OK:
++			awdl.st.ok++;
++			break;
++		case WMI_MGMT_TX_COMP_TYPE_COMPLETE_NO_ACK:
++			awdl.st.no_ack++;
++			break;
++		case WMI_MGMT_TX_COMP_TYPE_DISCARD:
++			awdl.st.discard++;
++			break;
++		default:
++			awdl.st.other++;
++			break;
++		}
++	} else {
++		awdl.st.stale++;
++	}
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++
++	if (buf) {
++		awdl_unmap_free(buf);
++		wake_up(&awdl.drained);
++	} else {
++		pr_err_ratelimited("awdl-mon-tx: stale completion desc 0x%x status %u\n",
++				   desc_id, status);
++	}
++	return true;
++}
++
++/*
++ * Runs from wma_close(). On QCA6390 hif_reset_soc() does no hardware
++ * reset and the platform's DMA fence is not established here, so a
++ * buffer the firmware never completed may still be read by the device:
++ * it is dropped from the slot table but deliberately leaked (mapping and
++ * memory kept; at most AWDL_SLOTS TX buffers per occurrence), never
++ * unmapped or freed. Returns the vdev id. Also the backstop for unload.
++ */
++void wma_awdl_mon_tx_release(void)
++{
++	tp_wma_handle wma = cds_get_context(QDF_MODULE_ID_WMA);
++	qdf_nbuf_t buf;
++	uint32_t freed = 0;
++	enum awdl_state was;
++	int i;
++
++	mutex_lock(&awdl.lock);
++	if (!awdl.inited)
++		goto out;
++	for (i = 0; i < AWDL_SLOTS; i++) {
++		qdf_spin_lock_bh(&awdl.slot_lock);
++		buf = awdl.slot[i].buf;
++		awdl.slot[i].buf = NULL;
++		if (buf)
++			awdl.outstanding--;
++		qdf_spin_unlock_bh(&awdl.slot_lock);
++		if (buf)
++			freed++;	/* leaked on purpose, see above */
++	}
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	was = awdl.state;
++	awdl.state = AWDL_INACTIVE;
++	awdl.awaited = -1;
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++	if (was != AWDL_INACTIVE)
++		awdl_release_vdev_id(wma, awdl.vdev_id);
++	if (freed || was != AWDL_INACTIVE)
++		pr_warn("awdl-mon-tx: close: leaked %u never-completed TX buffers (no DMA fence), vdev %u (was %s)\n",
++			freed, awdl.vdev_id, awdl_state_name[was]);
++out:
++	mutex_unlock(&awdl.lock);
++}
++
++/* --- lifecycle ------------------------------------------------------- */
++
++static void awdl_log_stats(const char *what)
++{
++	struct awdl_stats s;
++	uint32_t outstanding;
++
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	s = awdl.st;
++	outstanding = awdl.outstanding;
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++	pr_info("awdl-mon-tx: vdev %u %s: sent mgmt %u data %u; completed ok %u no_ack %u discard %u other %u; stale %u; busy %u nomem %u submit_failed %u not_ready %u reg_blocked %u; lifecycle_failed %u; outstanding %u\n",
++		awdl.vdev_id, what, s.sent_mgmt, s.sent_data, s.ok, s.no_ack,
++		s.discard, s.other, s.stale, s.busy, s.nomem, s.submit_failed,
++		s.not_ready, s.reg_blocked, s.lifecycle_failed, outstanding);
++}
++
++/*
++ * Removes the helper from a started vdev (with_peer: and its self peer).
++ * Leaves INACTIVE on success, RECOVERY otherwise. Caller holds awdl.lock.
++ */
++static void awdl_teardown_locked(tp_wma_handle wma, bool started,
++				 bool with_peer)
++{
++	bool sync = wmi_service_enabled(wma->wmi_handle,
++					wmi_service_sync_delete_cmds);
++	uint8_t vid = awdl.vdev_id;
++	int r = 0;
++
++	if (awdl_fw_unavailable()) {
++		awdl_enter_recovery("firmware unavailable at teardown");
++		return;
++	}
++	awdl_set_state(AWDL_STOPPING);
++	if (!awdl_drain())
++		pr_warn("awdl-mon-tx: vdev %u: %u frames not completed before stop\n",
++			vid, READ_ONCE(awdl.outstanding));
++
++	/* QCA6390: VDEV_STOP before PEER_DELETE, as qcacld's own teardown
++	 * and upstream ath11k (b4a0f54156ac): the firmware's vdev stop may
++	 * still use the peer. Only start variants 0/1 ever start the vdev.
++	 */
++	if (started) {
++		r = AWDL_CMD(STOP_RESPONSE_BIT,
++			     wmi_unified_vdev_stop_send(wma->wmi_handle, vid));
++		if (r)
++			goto fail;
++	}
++	if (with_peer) {
++		if (sync)
++			r = AWDL_CMD(AWDL_PEER_DELETE_BIT,
++				     wmi_unified_peer_delete_send(
++					     wma->wmi_handle, awdl.mac, vid));
++		else if (QDF_IS_STATUS_ERROR(wmi_unified_peer_delete_send(
++				 wma->wmi_handle, awdl.mac, vid)))
++			r = -ECOMM;
++		if (r)
++			goto fail;
++	}
++	awdl_set_state(AWDL_DELETING);
++	if (sync)
++		r = AWDL_CMD(DELETE_RESPONSE_BIT,
++			     wmi_unified_vdev_delete_send(wma->wmi_handle, vid));
++	else if (QDF_IS_STATUS_ERROR(wmi_unified_vdev_delete_send(
++			 wma->wmi_handle, vid)))
++		r = -ECOMM;
++	if (r)
++		goto fail;
++
++	/* Completions for flushed frames may follow the delete response. */
++	if (READ_ONCE(awdl.outstanding) && !awdl_drain())
++		pr_warn("awdl-mon-tx: vdev %u deleted with %u frames not completed: quarantined until target reset\n",
++			vid, READ_ONCE(awdl.outstanding));
++	awdl_set_state(AWDL_INACTIVE);
++	awdl_release_vdev_id(wma, vid);
++	awdl_log_stats("removed");
++	return;
++
++fail:
++	awdl_enter_recovery(r == -ECOMM ? "command not sent" :
++			    r == -ETIMEDOUT ? "response timeout" :
++			    r == -ECANCELED ? "wait aborted" :
++			    "firmware rejected command");
++	awdl_log_stats("failed teardown");
++}
++
++/*
++ * The transmit power for @freq, or a negative errno if the regulatory
++ * state does not allow transmitting there: the channel must be enabled,
++ * not DFS and not passive, and have a valid regulatory power (dBm, as the
++ * normal start path passes it in maxregpower).
++ */
++static int awdl_reg_power(tp_wma_handle wma, uint32_t freq)
++{
++	uint8_t cc[REG_ALPHA2_LEN + 1] = {0};
++	uint8_t pwr;
++
++	if (!wma->pdev)
++		return -ENODEV;
++	wlan_reg_read_current_country(wma->psoc, cc);
++	if (wlan_reg_is_passive_or_disable_for_freq(wma->pdev, freq) ||
++	    wlan_reg_is_dfs_for_freq(wma->pdev, freq)) {
++		pr_err("awdl-mon-tx: %u MHz is disabled, passive or DFS in country %.2s: not transmitting\n",
++		       freq, cc);
++		return -EPERM;
++	}
++	pwr = wlan_reg_get_channel_reg_power_for_freq(wma->pdev, freq);
++	if (!pwr || pwr == REG_INVALID_TXPOWER || pwr > 127) {
++		pr_err("awdl-mon-tx: %u MHz: no valid regulatory power (%u) in country %.2s\n",
++		       freq, pwr, cc);
++		return -EPERM;
++	}
++	pr_info("awdl-mon-tx: country %.2s, %u MHz, regulatory power %u dBm\n",
++		cc, freq, pwr);
++	return pwr;
++}
++
++int wma_awdl_mon_tx_start(uint8_t mon_vdev_id, uint32_t freq,
++			  const uint8_t *mac)
++{
++	tp_wma_handle wma = cds_get_context(QDF_MODULE_ID_WMA);
++	struct vdev_create_params vc = {0};
++	struct vdev_start_params vs = {0};
++	struct peer_create_params pc = {0};
++	enum dfs_reg dfs_reg = DFS_UNINIT_REGION;
++	enum awdl_state state;
++	bool started = true;
++	/* One read: a sysfs write during start must not mix two variants. */
++	int variant = READ_ONCE(awdl_start_variant);
++	uint8_t mac_xor = (uint8_t)READ_ONCE(awdl_vdev_mac_xor);
++	uint8_t vid;
++	int pwr;
++	int ret;
++
++	if (!wma || !wma->wmi_handle || !mac || !freq)
++		return -EINVAL;
++
++	mutex_lock(&awdl.lock);
++	awdl_init_once();
++
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	state = awdl.state;
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++	if (state == AWDL_READY)
++		awdl_teardown_locked(wma, awdl.started, true);
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	state = awdl.state;
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++	if (state != AWDL_INACTIVE) {
++		pr_err("awdl-mon-tx: not starting: helper is in state %s until the target is reset\n",
++		       awdl_state_name[state]);
++		ret = -EBUSY;
++		goto out;
++	}
++	if (awdl_fw_unavailable()) {
++		ret = -ENETDOWN;
++		goto out;
++	}
++	if (!wmi_service_enabled(wma->wmi_handle, wmi_service_mgmt_tx_wmi)) {
++		pr_err("awdl-mon-tx: firmware lacks WMI management TX\n");
++		ret = -EOPNOTSUPP;
++		goto out;
++	}
++	pr_info("awdl-mon-tx: services offchan_tx_wmi %d offchan_data_tid %d sync_delete %d\n",
++		wmi_service_enabled(wma->wmi_handle,
++				    wmi_service_offchan_tx_wmi),
++		wmi_service_enabled(wma->wmi_handle,
++				    wmi_service_offchan_data_tid_support),
++		wmi_service_enabled(wma->wmi_handle,
++				    wmi_service_sync_delete_cmds));
++
++	pwr = awdl_reg_power(wma, freq);
++	if (pwr < 0) {
++		ret = pwr;
++		goto out;
++	}
++
++	/* Two firmware vdevs (and self peers) with one MAC crash the
++	 * firmware (see wma_create_peer): the helper must differ from the
++	 * monitor vdev, which with the node on the monitor MAC needs
++	 * awdl_vdev_mac_xor != 0.
++	 */
++	{
++		struct wlan_objmgr_vdev *mon;
++		uint8_t hmac[QDF_MAC_ADDR_SIZE], mmac[QDF_MAC_ADDR_SIZE];
++		bool is_mon;
++
++		mon = wlan_objmgr_get_vdev_by_id_from_psoc(wma->psoc,
++							   mon_vdev_id,
++							   WLAN_LEGACY_WMA_ID);
++		if (!mon) {
++			pr_err("awdl-mon-tx: monitor vdev %u not found\n",
++			       mon_vdev_id);
++			ret = -ENODEV;
++			goto out;
++		}
++		wlan_vdev_obj_lock(mon);
++		qdf_mem_copy(mmac, wlan_vdev_mlme_get_macaddr(mon),
++			     QDF_MAC_ADDR_SIZE);
++		wlan_vdev_obj_unlock(mon);
++		is_mon = wlan_vdev_mlme_get_opmode(mon) == QDF_MONITOR_MODE;
++		wlan_objmgr_vdev_release_ref(mon, WLAN_LEGACY_WMA_ID);
++
++		qdf_mem_copy(hmac, mac, QDF_MAC_ADDR_SIZE);
++		hmac[4] ^= mac_xor;
++		if (!is_mon) {
++			pr_err("awdl-mon-tx: vdev %u is not a monitor vdev\n",
++			       mon_vdev_id);
++			ret = -EINVAL;
++			goto out;
++		}
++		if (!qdf_mem_cmp(hmac, mmac, QDF_MAC_ADDR_SIZE)) {
++			pr_err("awdl-mon-tx: helper MAC equals the monitor vdev's; set awdl_vdev_mac_xor\n");
++			ret = -EINVAL;
++			goto out;
++		}
++	}
++
++	if (!awdl_reserve_vdev_id(wma, mon_vdev_id, &vid)) {
++		pr_err("awdl-mon-tx: no free firmware vdev id\n");
++		ret = -EBUSY;
++		goto out;
++	}
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	awdl.vdev_id = vid;
++	awdl.freq = freq;
++	qdf_mem_copy(awdl.mac, mac, QDF_MAC_ADDR_SIZE);
++	awdl.mac[4] ^= mac_xor;
++	qdf_mem_zero(&awdl.st, sizeof(awdl.st));
++	awdl.state = AWDL_CREATING;
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++
++	vc.vdev_id = vid;
++	vc.type = WMI_VDEV_TYPE_STA;
++	vc.nss_2g = 1;
++	vc.nss_5g = 1;
++	vc.pdev_id = WMI_PDEV_ID_SOC;
++	if (QDF_IS_STATUS_ERROR(wmi_unified_vdev_create_send(wma->wmi_handle,
++							     awdl.mac, &vc))) {
++		/* Not sent: the firmware has no vdev for this id. */
++		awdl_set_state(AWDL_INACTIVE);
++		awdl_release_vdev_id(wma, vid);
++		ret = -ECOMM;
++		goto out;
++	}
++
++	vs.vdev_id = vid;
++	vs.channel.mhz = freq;
++	vs.channel.cfreq1 = freq;
++	/* Like the normal start path: the field carries the firmware mode. */
++	vs.channel.phy_mode = (enum wlan_phymode)wma_host_to_fw_phymode(
++		variant == 1 ?
++		(freq < 4000 ? WLAN_PHYMODE_11AXG_HE20 : WLAN_PHYMODE_11AXA_HE20) :
++		(freq < 4000 ? WLAN_PHYMODE_11G : WLAN_PHYMODE_11A));
++	vs.channel.maxpower = pwr;
++	vs.channel.maxregpower = pwr;
++	/* As vdev_mgr_start_param_update(): the firmware rejects a start
++	 * with zero streams (status 0xffffffff on QCA6390).
++	 */
++	vs.preferred_tx_streams = 1;
++	vs.preferred_rx_streams = 1;
++	wlan_reg_get_dfs_region(wma->pdev, &dfs_reg);
++	vs.regdomain = dfs_reg;
++	if (variant == 2) {
++		started = false;
++		goto peer;
++	}
++	awdl_set_state(AWDL_STARTING);
++	ret = AWDL_CMD(START_RESPONSE_BIT,
++		       wmi_unified_vdev_start_send(wma->wmi_handle, &vs));
++	if (ret == -EIO || ret == -ECOMM) {
++		/* Rejected or not sent: the vdev exists but is not started. */
++		awdl_teardown_locked(wma, false, false);
++		goto out;
++	}
++	if (ret) {
++		awdl_enter_recovery("vdev start");
++		goto out;
++	}
++
++peer:
++	pc.peer_addr = awdl.mac;
++	pc.peer_type = WMI_PEER_TYPE_DEFAULT;
++	pc.vdev_id = vid;
++	if (QDF_IS_STATUS_ERROR(wmi_unified_peer_create_send(wma->wmi_handle,
++							     &pc))) {
++		ret = -ECOMM;
++		awdl_teardown_locked(wma, started, false);
++		goto out;
++	}
++
++	/* No VDEV_UP: a STA vdev without a BSS peer must not be brought up. */
++	awdl.started = started;
++	awdl_set_state(AWDL_READY);
++	pr_info("awdl-mon-tx: helper STA vdev %u %pM on %u MHz (pwr %d dBm, start variant %d, %s) for monitor vdev %u\n",
++		vid, awdl.mac, freq, pwr, variant,
++		started ? "started" : "not started", mon_vdev_id);
++out:
++	if (ret)
++		pr_err("awdl-mon-tx: helper vdev not ready: %d\n", ret);
++	mutex_unlock(&awdl.lock);
++	return ret;
++}
++
++void wma_awdl_mon_tx_stop(void)
++{
++	tp_wma_handle wma = cds_get_context(QDF_MODULE_ID_WMA);
++	enum awdl_state state;
++
++	mutex_lock(&awdl.lock);
++	if (!awdl.inited)
++		goto out;
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	state = awdl.state;
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++	if (state != AWDL_READY)
++		goto out;	/* INACTIVE, or RECOVERY until target reset */
++	if (!wma || !wma->wmi_handle)
++		awdl_enter_recovery("no WMI handle at teardown");
++	else
++		awdl_teardown_locked(wma, awdl.started, true);
++out:
++	mutex_unlock(&awdl.lock);
++}
++
++static bool awdl_is_bcast(const uint8_t *frame)
++{
++	return frame[4] & 0x01;	/* addr1 group bit */
++}
++
++int wma_awdl_mon_tx_send(const uint8_t *frame, uint16_t len, bool data)
++{
++	tp_wma_handle wma = cds_get_context(QDF_MODULE_ID_WMA);
++	qdf_device_t qdf_ctx = cds_get_context(QDF_MODULE_ID_QDF_DEVICE);
++	struct wmi_mgmt_params p = {0};
++	qdf_nbuf_t buf;
++	uint32_t slot = 0, i;
++	uint8_t gen;
++	int ret = 0;
++
++	if (!wma || !wma->wmi_handle || !qdf_ctx)
++		return -ENODEV;
++
++	mutex_lock(&awdl.lock);
++	if (!awdl.inited)  {
++		ret = -ENETDOWN;
++		goto out;
++	}
++	if (READ_ONCE(awdl.state) != AWDL_READY || awdl_fw_unavailable()) {
++		qdf_spin_lock_bh(&awdl.slot_lock);
++		awdl.st.not_ready++;
++		qdf_spin_unlock_bh(&awdl.slot_lock);
++		ret = -ENETDOWN;
++		goto out;
++	}
++	/*
++	 * The country can change during a session (a cellular hint, a user
++	 * request): checked at every send, not only at start.
++	 */
++	if (!wma->pdev ||
++	    wlan_reg_is_passive_or_disable_for_freq(wma->pdev, awdl.freq) ||
++	    wlan_reg_is_dfs_for_freq(wma->pdev, awdl.freq)) {
++		bool first;
++
++		qdf_spin_lock_bh(&awdl.slot_lock);
++		first = !awdl.st.reg_blocked++;
++		qdf_spin_unlock_bh(&awdl.slot_lock);
++		if (first)
++			pr_err("awdl-mon-tx: %u MHz no longer allowed: not transmitting\n",
++			       awdl.freq);
++		ret = -EPERM;
++		goto out;
++	}
++
++	buf = qdf_nbuf_alloc(NULL, len, 0, 4, false);
++	if (!buf) {
++		qdf_spin_lock_bh(&awdl.slot_lock);
++		awdl.st.nomem++;
++		qdf_spin_unlock_bh(&awdl.slot_lock);
++		ret = -ENOMEM;
++		goto out;
++	}
++	qdf_mem_copy(qdf_nbuf_put_tail(buf, len), frame, len);
++
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	for (i = 0; i < AWDL_SLOTS; i++) {
++		slot = (awdl.next_slot + i) % AWDL_SLOTS;
++		if (!awdl.slot[slot].buf)
++			break;
++	}
++	if (i == AWDL_SLOTS) {
++		awdl.st.busy++;
++		qdf_spin_unlock_bh(&awdl.slot_lock);
++		qdf_nbuf_free(buf);
++		ret = -EBUSY;
++		goto out;
++	}
++	gen = (awdl.slot[slot].gen + 1) & AWDL_GEN_MASK;
++	awdl.slot[slot].gen = gen;
++	awdl.slot[slot].buf = buf;
++	awdl.outstanding++;
++	awdl.next_slot = (slot + 1) % AWDL_SLOTS;
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++
++	p.tx_frame = buf;
++	p.frm_len = len;
++	p.vdev_id = awdl.vdev_id;
++	p.chanfreq = awdl.freq;
++	p.desc_id = AWDL_DESC_BASE | gen << AWDL_SLOT_BITS | slot;
++	p.pdata = qdf_nbuf_data(buf);
++	p.qdf_ctx = qdf_ctx;
++	if (data) {
++		/*
++		 * fw-api: a frame with tx_params_valid is a raw frame on a
++		 * non-pause TID; frame_type 1 is data. OFDM, one stream; the
++		 * target picks the rate. Power, retries: target defaults, as
++		 * in wma_update_tx_send_params().
++		 */
++		p.tx_params_valid = true;
++		p.tx_param.frame_type = 1;
++		p.tx_param.preamble_type = BIT(0);
++		p.tx_param.mcs_mask = awdl_is_bcast(frame) ? BIT(4) : 0xff0;
++		p.tx_param.nss_mask = BIT(0);
++	}
++	if (QDF_IS_STATUS_ERROR(wmi_mgmt_unified_cmd_send(wma->wmi_handle,
++							  &p))) {
++		/* Not sent; send_mgmt_cmd_tlv unmapped it on failure. */
++		qdf_spin_lock_bh(&awdl.slot_lock);
++		awdl.slot[slot].buf = NULL;
++		awdl.outstanding--;
++		awdl.st.submit_failed++;
++		qdf_spin_unlock_bh(&awdl.slot_lock);
++		qdf_nbuf_free(buf);
++		ret = -EIO;
++		goto out;
++	}
++	qdf_spin_lock_bh(&awdl.slot_lock);
++	if (data)
++		awdl.st.sent_data++;
++	else
++		awdl.st.sent_mgmt++;
++	qdf_spin_unlock_bh(&awdl.slot_lock);
++out:
++	mutex_unlock(&awdl.lock);
++	return ret;
++}
+diff --git a/drivers/staging/qcacld-3.0/core/wma/src/wma_dev_if.c b/drivers/staging/qcacld-3.0/core/wma/src/wma_dev_if.c
+index 0e9a8cf..51b7067 100644
+--- a/drivers/staging/qcacld-3.0/core/wma/src/wma_dev_if.c
++++ b/drivers/staging/qcacld-3.0/core/wma/src/wma_dev_if.c
+@@ -25,6 +25,7 @@
+ /* Header files */
+ 
+ #include "wma.h"
++#include "wma_awdl_mon_tx.h"
+ #include "wma_api.h"
+ #include "cds_api.h"
+ #include "wmi_unified_api.h"
+@@ -3045,6 +3046,8 @@ int wma_peer_delete_handler(void *handle, uint8_t *cmd_param_info,
+ 			event->vdev_id, QDF_MAC_ADDR_REF(macaddr));
+ 	wlan_roam_debug_log(event->vdev_id, DEBUG_PEER_DELETE_RESP,
+ 			    DEBUG_INVALID_PEER_ID, macaddr, NULL, 0, 0);
++	if (wma_awdl_mon_tx_peer_delete_rsp(event->vdev_id))
++		return 0;
+ 	req_msg = wma_find_remove_req_msgtype(wma, event->vdev_id,
+ 					WMA_DELETE_STA_REQ);
+ 	if (!req_msg) {
+diff --git a/drivers/staging/qcacld-3.0/core/wma/src/wma_main.c b/drivers/staging/qcacld-3.0/core/wma/src/wma_main.c
+index db1ee1b..4a0c2b1 100644
+--- a/drivers/staging/qcacld-3.0/core/wma/src/wma_main.c
++++ b/drivers/staging/qcacld-3.0/core/wma/src/wma_main.c
+@@ -26,6 +26,7 @@
+ /* Header files */
+ 
+ #include "wma.h"
++#include "wma_awdl_mon_tx.h"
+ #include "wma_api.h"
+ #include "cds_api.h"
+ #include "wmi_unified_api.h"
+@@ -4422,6 +4423,9 @@ QDF_STATUS wma_close(void)
+ 
+ 	WMA_LOGD("%s: Enter", __func__);
+ 
++	/* After cds_post_disable(): the target is reset, no DMA is live. */
++	wma_awdl_mon_tx_release();
++
+ 	wma_handle = cds_get_context(QDF_MODULE_ID_WMA);
+ 
+ 	/* validate the wma_handle */
+diff --git a/drivers/staging/qcacld-3.0/core/wma/src/wma_mgmt.c b/drivers/staging/qcacld-3.0/core/wma/src/wma_mgmt.c
+index ab23421..d73e0f2 100644
+--- a/drivers/staging/qcacld-3.0/core/wma/src/wma_mgmt.c
++++ b/drivers/staging/qcacld-3.0/core/wma/src/wma_mgmt.c
+@@ -25,6 +25,7 @@
+ /* Header files */
+ 
+ #include "wma.h"
++#include "wma_awdl_mon_tx.h"
+ #include "wma_api.h"
+ #include "cds_api.h"
+ #include "wmi_unified_api.h"
+@@ -2543,6 +2544,9 @@ static int wma_process_mgmt_tx_completion(tp_wma_handle wma_handle,
+ 		return -EINVAL;
+ 	}
+ 
++	if (wma_awdl_mon_tx_completion(desc_id, status))
++		return 0;
++
+ 	wma_debug("status: %s wmi_desc_id: %d",
+ 		  wma_get_status_str(status), desc_id);
+ 
+diff --git a/drivers/staging/qcacld-3.0/inc/wlan_hdd_awdl_mon_tx.h b/drivers/staging/qcacld-3.0/inc/wlan_hdd_awdl_mon_tx.h
+new file mode 120000
+index 0000000..65f12bc
+--- /dev/null
++++ b/drivers/staging/qcacld-3.0/inc/wlan_hdd_awdl_mon_tx.h
+@@ -0,0 +1 @@
++../core/hdd/inc/wlan_hdd_awdl_mon_tx.h
+\ No newline at end of file
+diff --git a/drivers/staging/qcacld-3.0/inc/wma_awdl_mon_tx.h b/drivers/staging/qcacld-3.0/inc/wma_awdl_mon_tx.h
+new file mode 120000
+index 0000000..3679c5e
+--- /dev/null
++++ b/drivers/staging/qcacld-3.0/inc/wma_awdl_mon_tx.h
+@@ -0,0 +1 @@
++../core/wma/inc/wma_awdl_mon_tx.h
+\ No newline at end of file

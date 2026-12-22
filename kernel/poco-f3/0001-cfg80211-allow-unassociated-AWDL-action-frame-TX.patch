@@ -1,0 +1,106 @@
+From e37cb89612819ac19cae2684c8cc93361b675506 Mon Sep 17 00:00:00 2001
+From: openawdl <openawdl@invalid>
+Date: Wed, 9 Dec 2026 03:14:43 +0000
+Subject: [PATCH] cfg80211: allow unassociated AWDL action frame TX
+
+Apple Wireless Direct Link (AWDL) nodes exchange vendor-specific action
+frames (category 127, OUI 00:17:f2, type 8) in a fixed BSS,
+00:25:00:ff:94:73, without associating or joining an IBSS.
+cfg80211_mlme_mgmt_tx() refuses non-Public action frames unless the
+interface is associated (or joined) to the frame's BSSID, so userspace
+cannot send them.
+
+Add CONFIG_CFG80211_AWDL_MGMT_TX (default n). When set, exactly that
+frame shape - category 127, Apple OUI, AWDL type, AWDL BSSID - skips the
+per-iftype association and BSSID checks. Everything else is unchanged:
+the frame subtype must still be in the wiphy's TX stypes for the
+interface type, and the source address must still be the interface's
+own (random TA stays limited to Public action frames).
+
+For AWDL interoperability research on a Poco F3 (qcacld-3.0); not
+intended for upstream.
+---
+ net/wireless/Kconfig | 14 ++++++++++++++
+ net/wireless/mlme.c  | 34 +++++++++++++++++++++++++++++++++-
+ 2 files changed, 47 insertions(+), 1 deletion(-)
+
+diff --git a/net/wireless/Kconfig b/net/wireless/Kconfig
+index 567ab30df..607ea29e8 100644
+--- a/net/wireless/Kconfig
++++ b/net/wireless/Kconfig
+@@ -207,6 +207,20 @@ config CFG80211_CRDA_SUPPORT
+ 
+ 	  If unsure, say Y.
+ 
++config CFG80211_AWDL_MGMT_TX
++	bool "Allow unassociated AWDL action frame TX (research)"
++	depends on CFG80211
++	default n
++	help
++	  Let userspace send Apple Wireless Direct Link (AWDL) action frames
++	  with NL80211_CMD_FRAME from an interface that is not associated
++	  to the AWDL BSS. Only frames of category 127 (vendor specific)
++	  with Apple's OUI 00:17:f2, AWDL type 8 and BSSID 00:25:00:ff:94:73
++	  skip the association and BSSID checks; the source address must
++	  still be the interface's own address.
++
++	  This is for AWDL interoperability research. If unsure, say N.
++
+ config CFG80211_WEXT
+ 	bool "cfg80211 wireless extensions compatibility" if !CFG80211_WEXT_EXPORT
+ 	select WEXT_CORE
+diff --git a/net/wireless/mlme.c b/net/wireless/mlme.c
+index 08a872939..2d5a04e2f 100644
+--- a/net/wireless/mlme.c
++++ b/net/wireless/mlme.c
+@@ -576,6 +576,37 @@ void cfg80211_mlme_purge_registrations(struct wireless_dev *wdev)
+ 	cfg80211_process_mlme_unregistrations(rdev);
+ }
+ 
++#ifdef CONFIG_CFG80211_AWDL_MGMT_TX
++/* An Apple Wireless Direct Link (AWDL) action frame: vendor-specific category
++ * with Apple's OUI and the AWDL type, in AWDL's fixed BSS. AWDL nodes send
++ * these unassociated, so the BSS checks below do not apply to them.
++ */
++static bool cfg80211_is_awdl_action(const struct ieee80211_mgmt *mgmt,
++				    size_t len)
++{
++	static const u8 awdl_bssid[ETH_ALEN] __aligned(2) = {
++		0x00, 0x25, 0x00, 0xff, 0x94, 0x73
++	};
++	static const u8 apple_oui[3] = { 0x00, 0x17, 0xf2 };
++	const u8 *body = (const u8 *)&mgmt->u.action;
++
++	/* 24-byte header, category, OUI, AWDL type */
++	if (len < 24 + 1 + 3 + 1)
++		return false;
++
++	return body[0] == WLAN_CATEGORY_VENDOR_SPECIFIC &&
++	       !memcmp(&body[1], apple_oui, sizeof(apple_oui)) &&
++	       body[4] == 0x08 &&
++	       ether_addr_equal(mgmt->bssid, awdl_bssid);
++}
++#else
++static inline bool cfg80211_is_awdl_action(const struct ieee80211_mgmt *mgmt,
++					   size_t len)
++{
++	return false;
++}
++#endif
++
+ int cfg80211_mlme_mgmt_tx(struct cfg80211_registered_device *rdev,
+ 			  struct wireless_dev *wdev,
+ 			  struct cfg80211_mgmt_tx_params *params, u64 *cookie)
+@@ -603,7 +634,8 @@ int cfg80211_mlme_mgmt_tx(struct cfg80211_registered_device *rdev,
+ 		return -EINVAL;
+ 
+ 	if (ieee80211_is_action(mgmt->frame_control) &&
+-	    mgmt->u.action.category != WLAN_CATEGORY_PUBLIC) {
++	    mgmt->u.action.category != WLAN_CATEGORY_PUBLIC &&
++	    !cfg80211_is_awdl_action(mgmt, params->len)) {
+ 		int err = 0;
+ 
+ 		wdev_lock(wdev);
+-- 
+2.47.3
+

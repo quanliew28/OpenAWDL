@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/awdl-nl80211",
+    "crates/awdl-probe",
+    "crates/awdl-lab",
+    "crates/awdl-airdrop",
+    "crates/awdl-mdns",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"

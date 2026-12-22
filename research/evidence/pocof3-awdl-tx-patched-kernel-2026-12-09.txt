@@ -1,0 +1,35 @@
+# Poco F3 (alioth), PixelOS 17 CP2A.260605.016, 2026-12-09. awdl-lab output, verbatim
+# except build/push noise. MACs are cut to the last octet by the tool.
+# Interface: awdl0, an extra unassociated STATION created with `awdl-lab sta-up`.
+# The Mac (AirDrop window open, awdl0 "status: active", infra on ch 36/160 MHz) was within ~1 m.
+
+## Patched kernel: kernel/poco-f3/0001-cfg80211-allow-unassociated-AWDL-action-frame-TX.patch
+## /proc/version: 4.19.325-cip135-st19-perf-g2fbe35cee4e6 (openawdl@awdl-lab) (Debian clang version 19.1.7 ...)
+## booted once with `fastboot boot` (nothing flashed)
+
+$ awdl-lab listen --ifname awdl0 --freq 5745 --seconds 20
+awdl0 type=STATION mac=..:34: REGISTER_FRAME action match=[7f, 00, 17, f2]
+session 20 s, roc=5745 MHz tx=false
+roc: 4 requests, errors {}
+RESULT RX: 0 frames {} from 0 transmitters (E3: delivered by the driver)
+
+(same with --freq 5180 and --freq 5220 for 15 s each, and --freq 5745 --all-actions: 0 frames)
+
+$ awdl-lab send-psf --ifname awdl0 --freq 5745 --seconds 10
+awdl0 type=STATION mac=..:34: REGISTER_FRAME action match=[7f, 00, 17, f2]
+session 10 s, roc=5745 MHz tx=true
+roc: 2 requests, errors {}
+RESULT RX: 0 frames {} from 0 transmitters (E3: delivered by the driver)
+sent (kernel accepted): 241 {"mif": 153, "psf": 88}
+tx status: ack=241 no_ack=0 missing=0 unmatched=0
+RESULT TX: kernel accepted and driver reported TX (E3 at most: driver report; no independent receiver)
+
+## Control: stock kernel (ci@PixelOS-CI), same commands, after a normal reboot
+
+$ awdl-lab send-psf --ifname awdl0 --freq 5745 --seconds 3
+RESULT RX: 0 frames {} from 0 transmitters (E3: delivered by the driver)
+sent (kernel accepted): 0 {}
+rejected: 46 x mif: kernel error: Transport endpoint is not connected (os error 107)
+rejected: 26 x psf: kernel error: Transport endpoint is not connected (os error 107)
+tx status: ack=0 no_ack=0 missing=0 unmatched=0
+RESULT TX: kernel rejected every frame (E3 at most: driver report; no independent receiver)

@@ -1,0 +1,25 @@
+# Poco F3, patched kernel + kernel/poco-f3/debug/0002 (RX-path logging), booted once
+# with fastboot boot, 2026-12-09. Mac AirDrop window open (awdl0 active), ~1 m away.
+# awdl0 = extra unassociated STATION (vdev 1, ifindex 24) holding remain-on-channel.
+# dmesg cleared before each run; counts of identical lines (sequence numbers removed).
+# Log points: mgmt_rx = every action frame entering mgmt_txrx (first host entry point),
+# p2p_rx = frames from unknown peers given to the P2P component, to_cfg80211 = hand-off to cfg80211_rx_mgmt.
+
+## Before the tests, wlan0 associated: action frames from its AP do reach mgmt_rx
+openawdl: mgmt_rx#1 action cat=4 oui=000020 ta=..:60 bssid=..:60 ra=..:a0 len=49 freq=5180
+(cat/oui are CCMP header bytes: these frames are protected)
+
+## awdl-lab listen --ifname awdl0 --freq 5745 --seconds 20   -> RESULT RX: 0 frames
+   4 openawdl: p2p_rx frm_type=4 peer=0 roc_vdev=1 freq=5745
+   2 openawdl: to_cfg80211 vdev=1 ifindex=24 iftype=2 freq=5745 len=81
+   2 openawdl: to_cfg80211 vdev=1 ifindex=24 iftype=2 freq=5745 len=42
+   (no mgmt_rx action lines)
+
+## awdl-lab listen --ifname awdl0 --freq 5180 --seconds 20 --all-actions   -> RESULT RX: 0 frames
+   5 openawdl: p2p_rx frm_type=4 peer=0 roc_vdev=1 freq=5180
+   2 openawdl: to_cfg80211 vdev=1 ifindex=24 iftype=2 freq=5180 len=81
+   2 openawdl: to_cfg80211 vdev=1 ifindex=24 iftype=2 freq=5180 len=78
+   1 openawdl: to_cfg80211 vdev=1 ifindex=24 iftype=2 freq=5180 len=88
+   (no mgmt_rx action lines)
+
+frm_type 4 = MGMT_PROBE_REQ (enum mgmt_frame_type).
